@@ -91,7 +91,7 @@ def build_tree(seqs, workdir, name, order=None):
 
 def mafft_key_version():
     """The MAFFT version as the cache key sees it: upstream's, without a verified build's suffix."""
-    return re.sub(r'-opt\d+$', '', cache.tool_version(MAFFT))
+    return re.sub(r'-opt\d+[a-z]*$', '', cache.tool_version(MAFFT))
 
 
 def build_key(seqs, order=None):

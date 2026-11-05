@@ -34,6 +34,7 @@ def test_a_verified_mafft_build_suffix_does_not_enter_the_key(monkeypatch):
         monkeypatch.setattr(cache, 'tool_version', lambda p: mafft_version if p == tools.MAFFT else real(p))
         return tools.build_key(SEQS)
     assert key_with('7.526-opt4') == key_with('7.526')
+    assert key_with('7.526-opt9m') == key_with('7.526')     # a letter-suffixed variant build
     assert key_with('7.527') != key_with('7.526')
 
 
