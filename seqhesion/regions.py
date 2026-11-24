@@ -38,7 +38,23 @@ from .fasta import read_fasta, write_fasta
 KNN = ['--id', '0.80', '--maxaccepts', '400', '--maxrejects', '64']
 SMALL_KNN_ID = 0.60
 SHARD = 150                     # cover.plan's shard size: a component smaller than this is small
-QUOTA = 30
+QUOTA = 30                      # cover.plan's context quota: members below QUOTA_ID identity to the seed
+QUOTA_ID = 97.0
+
+
+def small_neighbourhood(comp, ranked):
+    """The tips a small component's shards can hold: its own, each tip's SHARD - 1 + QUOTA nearest,
+    and each tip's first QUOTA neighbours below QUOTA_ID identity. `ranked` maps an own tip to its
+    [(identity, neighbour)], most similar first. cover.plan tops a shard up to the quota from the
+    seed's neighbours below QUOTA_ID, wherever they rank: in a dense neighbourhood (more than
+    SHARD - 1 + QUOTA tips at >= QUOTA_ID, e.g. many reads of one specimen) they rank beyond the
+    nearest SHARD - 1 + QUOTA, so the last term is needed for every tip a shard holds to have its
+    sequence (2026-11-24). Where it adds nothing, the neighbourhood is what it always was."""
+    nbhd = set(comp)
+    for t in comp:
+        nbhd.update(x for _, x in ranked[t][:SHARD - 1 + QUOTA])
+        nbhd.update([x for i, x in ranked[t] if i < QUOTA_ID and x != t][:QUOTA])
+    return nbhd
 
 
 def _strip(h):
@@ -177,9 +193,9 @@ def small_regions(intake_dir, comps, out_dir, threads=6, log=print):
         with open(rd / 'knn.tsv', 'w') as f:
             for t in c:
                 f.writelines(rows.get(t, []))
-        ranked = {t: [x for _, x in sorted(((float(l.rstrip().split('\t')[2]), l.split('\t')[1]) for l in rows.get(t, [])),
-                                          reverse=True)] for t in c}
-        nbhd = C | {x for t in c for x in ranked[t][:SHARD - 1 + QUOTA]}
+        ranked = {t: sorted(((float(l.rstrip().split('\t')[2]), l.split('\t')[1]) for l in rows.get(t, [])), reverse=True)
+                  for t in c}
+        nbhd = small_neighbourhood(c, ranked)
         outside = sorted(nbhd - C)
         write_fasta(rd / 'comp.fasta', {t: seqs[t] for t in c}, sorted(c, key=lambda i: (-sizes[i], i)))
         write_fasta(rd / 'context.fasta', {t: seqs[t] for t in outside}, outside)

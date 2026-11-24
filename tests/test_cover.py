@@ -14,6 +14,27 @@ def ring(n, k):
     return ids, nbrs
 
 
+def test_small_neighbourhood_holds_every_quota_top_up():
+    """A small component in a dense neighbourhood: 200 outside tips at >= 97% before the first below
+    97%. cover.plan tops shards up from below 97%, so the region's neighbourhood must hold those."""
+    from seqhesion import regions
+    own = ['a', 'b', 'c']
+    dense = [(99.0 - k * 0.01, f'd{k:03d}') for k in range(200)]          # all >= 97
+    far = [(90.0 - k * 0.1, f'f{k:02d}') for k in range(40)]              # all < 97
+    ranked = {t: [(100.0, u) for u in own if u != t] + dense + far for t in own}
+    nbhd = regions.small_neighbourhood(own, ranked)
+    nbrs = {t: [x for _, x in ranked[t]] for t in own}
+    ident = {t: {x: i for i, x in ranked[t]} for t in own}
+    man = cover.plan(nbrs, set(own), [], covers=2, depth=3, size=regions.SHARD, quota=regions.QUOTA,
+                     quota_id=regions.QUOTA_ID, ident=ident, log=lambda m: None)
+    used = {x for s in man['shards'].values() for x in s['members']}
+    assert any(x.startswith('f') for x in used)                             # the top-up did reach past the dense run
+    assert used <= nbhd
+    # where nothing ranks beyond the nearest SHARD - 1 + QUOTA, the neighbourhood is exactly those
+    sparse = {t: [(100.0, u) for u in own if u != t] + far for t in own}
+    assert regions.small_neighbourhood(own, sparse) == set(own) | {x for _, x in far}
+
+
 def test_no_repeated_seed_or_member_set():
     ids, nbrs = ring(120, 30)
     shards = cover.greedy_cover(nbrs, 20, 3, random.Random(1))
