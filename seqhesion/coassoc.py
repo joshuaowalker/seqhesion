@@ -101,6 +101,8 @@ def forest_roots(Z):
 def votes_at(K, V, level):
     """Per observed pair, from every shard's join level (K = pair keys sorted, V = join levels):
     (unique keys, hits = shards joining the pair at or below `level`, votes = shards holding it)."""
+    if not len(K):                                  # no pair observed (np.add.reduceat rejects empty input)
+        return K, np.zeros(0, np.int64), np.zeros(0, np.int64)
     starts = np.flatnonzero(np.r_[True, K[1:] != K[:-1]])
     hits = np.add.reduceat((V <= level).astype(np.int64), starts)
     votes = np.diff(np.r_[starts, len(K)])

@@ -66,6 +66,11 @@ def test_votes_at_counts_shards_per_pair():
     assert k.tolist() == [1, 5, 7] and h.tolist() == [2, 0, 2] and v.tolist() == [3, 1, 2]
 
 
+def test_votes_at_with_no_pairs():
+    k, h, v = votes_at(np.zeros(0, np.int64), np.zeros(0), 0.05)
+    assert len(k) == len(h) == len(v) == 0
+
+
 def test_pooled_weighs_votes_and_pulls_by_group():
     # tips 0,1,2 in group 0; 3,4 in group 1; 5 ungrouped
     n = 6

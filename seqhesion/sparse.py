@@ -224,7 +224,7 @@ def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print,
     it (`votes`)."""
     U = int(unit.max()) + 1
     UK, UV = unit_pairs(lines, widths, tips, unit, join, procs)
-    starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]])
+    starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]]) if len(UK) else np.array([], np.int64)
     counts = np.diff(np.r_[starts, len(UK)])
     dropped = 0
     if min_votes > 1:                               # thin pairs count as unobserved, in every measure
