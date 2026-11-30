@@ -308,8 +308,16 @@ and intragenomic variants are kept and their effects reported downstream.
 
 The dereplicated tips are clustered into 90\% centroids (vsearch \texttt{--cluster\_fast}
 \citep{rognes2016vsearch}), and centroids are linked when they match at or above a fixed identity
-(86\% in the production build). Each connected component of this centroid graph is built
-independently. The centroids only locate components. They never define groups.
+(86\% in the production build). Centroids are also linked through their members: every tip is
+searched against the centroids at the clustering identity (90\%), and the centroids it matches
+are linked. Clustering assigns a tip to the first centroid it accepts, not the closest, so two
+near-identical tips can sit under centroids that match each other at only 82--86\%. In the
+production build, a self-search of all tips (up to 64 hits each at $\geq$97\%) found 8{,}870 pairs
+within 12 mismatches in different components without these links, and 4 with them (583-bp tips
+matching only the first 583\,bp of two 1{,}309-bp tips that look like two ITS-length pieces
+joined end to end). Each
+connected component of this centroid graph is built independently. The centroids only locate
+components. They never define groups.
 
 Many components are small. In the production corpus, 44\% of tips lie in components of fewer than
 150 tips, the size of one shard. Their tips also draw their nearest neighbours from the whole

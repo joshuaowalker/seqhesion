@@ -45,7 +45,7 @@ def cmd_intake(a):
 
 def cmd_regions(a):
     from . import regions
-    regions.regions(a.intake, a.out, a.min_id, threads=a.procs, log=_log)
+    regions.regions(a.intake, a.out, a.min_id, threads=a.procs, log=_log, member_links=not a.no_member_links)
 
 
 def cmd_cover(a):
@@ -86,7 +86,7 @@ def cmd_place_plan(a):
     from . import export, place, regions
     from .fasta import read_fasta
     classes = export.read_tsv(Path(a.intake) / 'classes.tsv')
-    comp_of = export.component_of(classes, regions.components(a.intake, a.min_id))
+    comp_of = export.component_of(classes, regions.components(a.intake, a.min_id, not a.no_member_links))
     covers_of = {}
     for r in a.regions:
         rd = Path(r)
@@ -243,8 +243,9 @@ def cmd_release(a):
                 raise SystemExit(f'{rd}: --layer, but no sparse/layer.json (run sparse-plan / sparse-build)')
             h = sparse.add_layer(h, json.load(open(lj)), max_level=corpus_mod.UNIT_LEVEL if a.corpus else None)
         comps.append((rd, h))
-    export.write_release(a.out, a.input, a.intake, comps, regions.components(a.intake, a.min_id), a.procs, log=_log,
-                         settings={'component_min_id': a.min_id}, previous=a.previous, place_its2=not a.no_place_its2,
+    export.write_release(a.out, a.input, a.intake, comps, regions.components(a.intake, a.min_id, not a.no_member_links),
+                         a.procs, log=_log, settings={'component_min_id': a.min_id, 'component_member_links': not a.no_member_links},
+                         previous=a.previous, place_its2=not a.no_place_its2,
                          corpus=corpus, placements=a.placements)
     if a.latest:
         link = Path(a.out).parent / 'latest'
@@ -268,10 +269,16 @@ def main(argv=None):
         p.set_defaults(fn=fn)
         return p
 
+    def member_links_arg(p):
+        p.add_argument('--no-member-links', action='store_true',
+                       help='link 90%% centroids by centroid edges only: the component rule before 2026-11-30 (as the '
+                            "intake's regions were made)")
+
     add('input', cmd_input, 'fasta', 'out')
     add('intake', cmd_intake, 'input', 'outdir')
     p = add('regions', cmd_regions, 'intake', 'out')
     p.add_argument('--min-id', type=float, default=86.0, help='identity (%%) at which two 90%% centroids link components')
+    member_links_arg(p)
 
     def cover_args(p):
         # always two covers, drawn independently; the hierarchy pools them (cross-cover twins once)
@@ -342,6 +349,7 @@ def main(argv=None):
     p = add('place-plan', cmd_place_plan, 'intake', 'out')
     p.add_argument('regions', nargs='+', help="the region dirs the release will build (the release's specs)")
     p.add_argument('--min-id', type=float, default=86.0, help="as the release's --min-id")
+    member_links_arg(p)
     p.add_argument('--covers', default='covers')
     p = add('place-shards', cmd_place_shards, 'out')
     p.add_argument('regions_root', help='the directory holding the planned region dirs (by name)')
@@ -353,6 +361,7 @@ def main(argv=None):
     p.add_argument('--intake', required=True)
     p.add_argument('components', nargs='+', help='REGION_DIR=HIERARCHY.json')
     p.add_argument('--min-id', type=float, default=86.0, help='the centroid identity components were cut at (as for regions)')
+    member_links_arg(p)
     p.add_argument('--previous', help='the previous release directory, whose group ids (antenomina) are carried forward')
     p.add_argument('--latest', action='store_true', help="point <releases>/latest at this release")
     p.add_argument('--layer', action='store_true',

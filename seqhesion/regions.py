@@ -3,7 +3,18 @@
 A region is a connected component of the centroid graph: 90% centroids of the dereplicated
 full-ITS set (`vsearch --cluster_fast`, used only to locate regions, never structurally), linked
 when two centroids match at >= min_id (default 86: at 80, most of the Agaricales falls into one
-component of ~60K sequences). Nothing is chosen or dropped by name.
+component of ~60K sequences), and linked through members: a sequence that matches two centroids
+at >= 90% links them. Nothing is chosen or dropped by name.
+
+The member links undo an artefact of cluster_fast, which puts a sequence under the FIRST centroid
+it accepts (in k-mer order), not the closest. Two near-identical sequences could sit under
+centroids only 82-86% alike and so fall into different components. Each sequence is searched
+against the centroids at the clustering identity (up to MEMBER_ACCEPTS hits) and joins every
+centroid it would have accepted. On the cycle-9 corpus (2026-11-30), of the tip pairs within 12
+mismatches (self-search at >= 97%, 64 hits per tip), 8,870 lay in different components without
+member links and 4 with them. Those 4 pair 583-bp tips with two 1,309-bp tips that match them only
+over their first 583 bp and match their own centroid only by an offset overlap: they look like two
+ITS-length pieces joined end to end, not near-identical sequences.
 
 Region directories are named by their anchor (the tip with most copies), so a rebuild of a grown
 corpus finds the directories, and the cached trees, of components it has built before. A component
@@ -61,12 +72,20 @@ def _strip(h):
     return re.sub(r';size=\d+;?$', '', h)
 
 
-def centroid_graph(intake_dir, threads=6):
+MEMBER_ID = 0.90                # the clustering identity: a member link is a centroid cluster_fast would have accepted
+MEMBER_ACCEPTS = 8
+MEMBER_LINKS = 'cent90_members.tsv'
+
+
+def centroid_graph(intake_dir, threads=6, member_links=True):
     """clust_0.90.uc, cent_0.90.fasta and cent90_graph.tsv (centroids against centroids,
-    --id 0.70, up to 40 hits each) beside the intake's full.derep.fasta."""
+    --id 0.70, up to 40 hits each) beside the intake's full.derep.fasta; with member_links also
+    cent90_members.tsv (every sequence against the centroids at --id MEMBER_ID, up to
+    MEMBER_ACCEPTS hits)."""
     d = Path(intake_dir)
     derep = d / 'full.derep.fasta'
     cent, uc, graph = d / 'cent_0.90.fasta', d / 'clust_0.90.uc', d / 'cent90_graph.tsv'
+    links = d / MEMBER_LINKS
     if not uc.exists():
         subprocess.run(['vsearch', '--cluster_fast', str(derep), '--id', '0.90', '--centroids', f'{cent}.tmp', '--uc', f'{uc}.tmp',
                         '--threads', str(threads), '--quiet'], check=True)
@@ -77,14 +96,23 @@ def centroid_graph(intake_dir, threads=6):
                         '--maxrejects', '64', '--threads', str(threads), '--userout', f'{graph}.tmp',
                         '--userfields', 'query+target+id', '--quiet'], check=True)
         os.replace(f'{graph}.tmp', graph)
+    if member_links and not links.exists():
+        subprocess.run(['vsearch', '--usearch_global', str(derep), '--db', str(cent), '--id', str(MEMBER_ID),
+                        '--maxaccepts', str(MEMBER_ACCEPTS), '--maxrejects', '64', '--threads', str(threads),
+                        '--userout', f'{links}.tmp', '--userfields', 'query+target+id', '--quiet'], check=True)
+        os.replace(f'{links}.tmp', links)
 
 
 MIN_ID = 86.0
 
 
-def components(intake_dir, min_id=MIN_ID):
-    """Every region: lists of sequence ids, largest first."""
+def components(intake_dir, min_id=MIN_ID, member_links=True):
+    """Every region: lists of sequence ids, largest first. member_links=False is the rule before
+    2026-11-30 (centroid edges only), for intakes and releases made with it."""
     d = Path(intake_dir)
+    if member_links and not (d / MEMBER_LINKS).exists():
+        raise FileNotFoundError(f'{d / MEMBER_LINKS}: run `seqhesion regions` on this intake (it writes the member '
+                                'links), or pass --no-member-links for the rule before 2026-11-30')
     members = collections.defaultdict(list)                     # centroid -> sequences
     for line in open(d / 'clust_0.90.uc'):
         f = line.rstrip('\n').split('\t')
@@ -105,6 +133,14 @@ def components(intake_dir, min_id=MIN_ID):
             q, t = _strip(q), _strip(t)
             if q in parent and t in parent:
                 parent[find(q)] = find(t)
+    if member_links:
+        cent_of = {s: c for c, ms in members.items() for s in ms}
+        for line in open(d / MEMBER_LINKS):
+            q, t, ident = line.rstrip('\n').split('\t')
+            if float(ident) >= 100 * MEMBER_ID:
+                q, t = _strip(q), _strip(t)
+                if q in cent_of and t in parent:
+                    parent[find(cent_of[q])] = find(t)
     comps = collections.defaultdict(list)
     for c in members:
         comps[find(c)].extend(members[c])
@@ -139,16 +175,16 @@ def make_region(seqs, sizes, out, threads=6, how=None):
                'knn': 'vsearch --usearch_global ' + ' '.join(KNN)}, open(out / 'region.json', 'w'), indent=1)
 
 
-def regions(intake_dir, out_dir, min_id=MIN_ID, threads=6, log=print):
+def regions(intake_dir, out_dir, min_id=MIN_ID, threads=6, log=print, member_links=True):
     """A region dir under out_dir for every component of 2+ tips, named by its anchor; existing
     ones are kept. Writes out_dir/large.txt and small.txt (region dirs, largest component first)
     and returns (large, small)."""
     intake_dir, out_dir = Path(intake_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    centroid_graph(intake_dir, threads)
+    centroid_graph(intake_dir, threads, member_links)
     seqs = read_fasta(intake_dir / 'full.derep.fasta')
     sizes = copies(intake_dir)
-    comps = components(intake_dir, min_id)                  # largest first
+    comps = components(intake_dir, min_id, member_links)    # largest first
     big = [c for c in comps if len(c) >= SHARD]
     log(f'{len(comps)} components: {len(big)} large ({sum(map(len, big))} tips), '
         f'{sum(1 for c in comps if 2 <= len(c) < SHARD)} small, {sum(1 for c in comps if len(c) == 1)} lone tips')
@@ -156,7 +192,8 @@ def regions(intake_dir, out_dir, min_id=MIN_ID, threads=6, log=print):
     for ids in big:
         rd = out_dir / min(ids, key=lambda t: (-sizes[t], t))
         if not (rd / 'region.json').exists():
-            make_region({t: seqs[t] for t in ids}, sizes, rd, threads, how={'intake': str(intake_dir), 'min_id': min_id})
+            make_region({t: seqs[t] for t in ids}, sizes, rd, threads,
+                        how={'intake': str(intake_dir), 'min_id': min_id, 'member_links': member_links})
             log(f'  made {rd.name}: {len(ids)} tips')
         large.append(rd)
     small = small_regions(intake_dir, comps, out_dir, threads, log=log)

@@ -41,8 +41,10 @@ relationships.
    sequence. Sequences with a complete ITS1–5.8S–ITS2 become *tips*, exactly dereplicated (a
    tip's id is a hash of its extracted sequence). ITS2-only, chimeric and other sequences are
    counted by class and not built.
-3. **Regions.** Connected components of the graph of 90% centroids, linked at 86% identity. A
-   component of 150 or more tips is built on its own. A smaller one draws context from its
+3. **Regions.** Connected components of the graph of 90% centroids, linked at 86% identity, and
+   also linked when one sequence matches both at 90% or more. Without these member links, the
+   clustering order could put near-identical sequences into different components. A component
+   of 150 or more tips is built on its own. A smaller one draws context from its
    nearest sequences anywhere in the corpus, so its trees are not built from a handful of
    sequences alone; that context is pruned before grouping. A lone tip gets no tree.
 4. **Covers.** Two independent covers of each component by *shards*: a seed and its 149 nearest
