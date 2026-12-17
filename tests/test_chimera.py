@@ -3,6 +3,7 @@ import json
 import random
 import shutil
 
+import pyitsx
 import pytest
 
 from seqhesion import chimera, intake
@@ -133,6 +134,7 @@ def test_intake_drops_chimeras_and_says_what_found_them(tmp_path):
         'a0': '1', 'motif': '2', 'pyitsx': '2', 'two_parent': '1', 'clean_extract': '2'}
     assert summary['chimeric_by_check'] == {'pyitsx': 1, 'motif': 1, 'two_parent': 1}
     assert summary['two_s58_cores_not_flagged_by_pyitsx'] == 2 and any('WARNING: 2 inputs' in x for x in log)
+    assert summary['pyitsx'] == pyitsx.__version__           # the code that runs, not the installed metadata
     assert summary['classes']['chimeric'] == 3 and summary['extracted'] == len(kept)
     listed = {r['seq_id']: r for r in csv.DictReader(open(out / 'chimeras.tsv'), delimiter='\t')}
     assert set(listed) == {ids[k] for k in ('pyitsx', 'motif', 'two_parent')}

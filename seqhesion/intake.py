@@ -42,7 +42,8 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
-from importlib import metadata
+
+import pyitsx
 
 from . import chimera
 
@@ -224,7 +225,7 @@ def run(inputs, outdir, cpus=6, log=print):
             why = evidence.get(n, {})
             fh.write('\t'.join([n, found_by[n], str(len(raw[n])), str(n_cores[n]), *(str(why.get(k, '')) for k in EVIDENCE)]) + '\n')
     summary = {'input': len(rows), 'classes': dict(counts), 'chimeric_by_check': dict(checks),
-               'two_s58_cores_not_flagged_by_pyitsx': missed, 'pyitsx': metadata.version('pyitsx'), 'extracted': sum(len(v) for v in groups.values()),
+               'two_s58_cores_not_flagged_by_pyitsx': missed, 'pyitsx': pyitsx.__version__, 'extracted': sum(len(v) for v in groups.values()),
                'unique': len(groups), 'singletons': sum(len(v) == 1 for v in groups.values()),
                'largest_identical_group': max((len(v) for v in groups.values()), default=0)}
     json.dump(summary, open(os.path.join(outdir, 'summary.json'), 'w'), indent=1)
