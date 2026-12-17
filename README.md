@@ -40,7 +40,9 @@ relationships.
 2. **Intake.** [pyitsx](https://pypi.org/project/pyitsx/) finds the ITS regions and orients each
    sequence. Sequences with a complete ITS1–5.8S–ITS2 become *tips*, exactly dereplicated (a
    tip's id is a hash of its extracted sequence). ITS2-only, chimeric and other sequences are
-   counted by class and not built.
+   counted by class and not built. One chimera can chain unrelated clades, so two checks back up
+   pyitsx's flag: a second copy of the 5.8S core, and ITS1 and ITS2 sides whose close relatives
+   are different sequences. `chimeras.tsv` lists every chimeric input and what found it.
 3. **Regions.** Connected components of the graph of 90% centroids, linked at 86% identity, and
    also linked when one sequence matches both at 90% or more. Without these member links, the
    clustering order could put near-identical sequences into different components. A component

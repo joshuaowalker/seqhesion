@@ -1,0 +1,121 @@
+"""Chimera checks at intake, independent of pyitsx's own flag.
+
+A chimeric read is near-identical to one clade in that clade's shards and to another clade in the other's,
+so one read can chain unrelated clades at fine levels, and because clustering takes the longest sequences
+first a joined read also tends to become a centroid and merge whole components (2026-12-17: 89 of 220,211
+tips did both). More shards do not repair that (tested), so such reads must not become tips. Two checks
+run on the extracted full ITS, before clustering:
+
+  motif        two copies of the conserved 5.8S core: two amplicons joined end to end. One ITS holds one.
+  two_parent   one 5.8S, but the ITS1 side and the ITS2 side come from different sequences: each side has
+               close relatives among the tips (>= SIDE_ID over >= SIDE_COV of the side), and no close
+               relative of either side resembles the other side (all < CROSS_ID).
+
+The second is deliberately narrow. Identity here asks whether one read is one molecule; it never groups
+tips. One relative that fits both sides clears a tip, so chimeras between relatives, and a chimera read
+more than once, pass. Sides are compared with the relatives' whole sequences by infix alignment: comparing
+the relatives with each other instead flagged real length variation (Leccinum, Armillaria).
+"""
+import subprocess
+import tempfile
+from pathlib import Path
+
+CORE = 'CGATGAAGAACGCAGCGAAATGCGATA'       # 5.8S, conserved across fungi
+CORE_MISMATCHES = 4
+CORE_APART = 50                            # two matches closer than this are one copy
+SIDE_ID = 0.97
+SIDE_COV = 0.9
+CROSS_ID = 0.80
+SIDE_MIN = (80, 200)                       # bases before the core and from its start, for sides worth searching
+RELATIVES = 4                              # close relatives looked up per side
+COMP = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
+
+# a match with <= CORE_MISMATCHES mismatches leaves at least one of CORE_MISMATCHES + 1 pieces intact
+_PIECES = [(k * len(CORE) // (CORE_MISMATCHES + 1), (k + 1) * len(CORE) // (CORE_MISMATCHES + 1))
+           for k in range(CORE_MISMATCHES + 1)]
+
+
+def cores(seq):
+    """Start positions of the 5.8S core's copies on the strand given (uppercase)."""
+    found = set()
+    for a, b in _PIECES:
+        at = seq.find(CORE[a:b])
+        while at >= 0:
+            s = at - a
+            if s >= 0 and s not in found and s + len(CORE) <= len(seq):
+                if sum(x != y for x, y in zip(CORE, seq[s:s + len(CORE)])) <= CORE_MISMATCHES:
+                    found.add(s)
+            at = seq.find(CORE[a:b], at + 1)
+    copies = []
+    for s in sorted(found):
+        if not copies or s - copies[-1] > CORE_APART:
+            copies.append(s)
+    return copies
+
+
+def core_copies(seq):
+    """Copies of the core on the strand that holds more of them (for raw input of either strand)."""
+    return max(len(cores(seq)), len(cores(seq.translate(COMP)[::-1])))
+
+
+def sides(seq):
+    """(ITS1 side, ITS2 side) cut inside the single 5.8S core, or None if a side is too short to judge."""
+    at = cores(seq)
+    if len(at) != 1 or at[0] < SIDE_MIN[0] or len(seq) - at[0] < SIDE_MIN[1]:
+        return None
+    cut = at[0] + len(CORE) // 2
+    return seq[:cut], seq[cut:]
+
+
+def resemblance(side, seq):
+    """Identity of `side` to the best-matching stretch of `seq`, over the side's length."""
+    import edlib
+    return 1 - edlib.align(side, seq, mode='HW', task='distance')['editDistance'] / len(side)
+
+
+def verdict(pair, rel1, rel2, seqs):
+    """None, or the evidence that the sides come from different sequences. rel1, rel2: each side's close
+    relatives, [(identity, tip)], best first."""
+    if not rel1 or not rel2:
+        return None
+    cross = []
+    for other, rel in ((pair[1], rel1), (pair[0], rel2)):
+        best = 0.0
+        for _, t in rel:
+            best = max(best, resemblance(other, seqs[t]))
+            if best >= CROSS_ID:
+                return None
+        cross.append(best)
+    return {'its1_parent': rel1[0][1], 'its1_identity': rel1[0][0], 'its1_parent_to_its2_side': round(cross[0], 3),
+            'its2_parent': rel2[0][1], 'its2_identity': rel2[0][0], 'its2_parent_to_its1_side': round(cross[1], 3)}
+
+
+def _relatives(queries, db, tmp, threads):
+    """{tip: [(identity, tip)]}: up to RELATIVES tips matching each query side, itself excluded, best first."""
+    fa, hits = tmp / 'side.fasta', tmp / 'hits.tsv'
+    with open(fa, 'w') as f:
+        for t, s in queries.items():
+            f.write(f'>{t}\n{s}\n')
+    subprocess.run(['vsearch', '--usearch_global', str(fa), '--db', str(db), '--self', '--id', str(SIDE_ID), '--query_cov', str(SIDE_COV),
+                    '--maxaccepts', str(RELATIVES), '--maxrejects', '32', '--threads', str(threads), '--userout', str(hits),
+                    '--userfields', 'query+target+id', '--quiet'], check=True)
+    out = {}
+    for line in open(hits):
+        q, t, ident = line.rstrip('\n').split('\t')
+        out.setdefault(q, []).append((float(ident), t))
+    return {q: sorted(v, key=lambda x: (-x[0], x[1])) for q, v in out.items()}
+
+
+def two_parent(tips, threads=6, tmpdir=None):
+    """{tip: evidence} for every tip of {tip: extracted sequence} whose two sides have different parents."""
+    pairs = {t: p for t, p in ((t, sides(s)) for t, s in tips.items()) if p}
+    if not pairs:
+        return {}
+    with tempfile.TemporaryDirectory(dir=tmpdir) as d:
+        d = Path(d)
+        with open(d / 'tips.fasta', 'w') as f:
+            for t, s in tips.items():
+                f.write(f'>{t}\n{s}\n')
+        rel1, rel2 = (_relatives({t: p[k] for t, p in pairs.items()}, d / 'tips.fasta', d, threads) for k in (0, 1))
+    found = ((t, verdict(p, rel1.get(t), rel2.get(t), tips)) for t, p in pairs.items())
+    return {t: v for t, v in found if v}

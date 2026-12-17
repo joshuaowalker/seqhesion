@@ -18,11 +18,18 @@ Tips: tip_id = the first 16 hex digits of sha256 of the extracted, oriented full
                             recorded in classes.tsv `anchors` (SSU+LSU / SSU / LSU / none).
                      its2   LSU anchor, ITS2 >= 100, but ITS1 < 50 or 5.8S < 140
                      other  end-truncated, ITS1-only, undetected
-                     chimeric
+                     chimeric  pyitsx's flag, or one of the two checks below
                      unreadable  characters outside IUPAC (or empty)
   after extraction:  overlong (extracted full ITS > 3,000 bp), not_extracted (pyitsx gave nothing)
   extract          full_ITS span of the full class (pyitsx extract orients 5'->3')
+  chimera checks   on the extracted sequence, independent of pyitsx (chimera.py): two copies of the
+                   5.8S core (`motif`), or an ITS1 side and an ITS2 side from different sequences
+                   (`two_parent`). Found ones join the chimeric class
   derep            exact dereplication of the extracted sequences; every input id kept
+
+classes.tsv says per input which check found a chimera (`chimera_check`: pyitsx, motif, two_parent) and
+how many copies of the 5.8S core the raw sequence holds (`s58_cores`): 2 or more without pyitsx's flag is
+a chimera pyitsx missed. chimeras.tsv lists every chimeric input with its evidence.
 
 Everything dropped is counted in classes.tsv / summary.json; nothing is corrected.
 Usage: python -m seqhesion intake INPUT.fasta OUTDIR
@@ -35,13 +42,18 @@ import re
 import subprocess
 import sys
 from collections import Counter, defaultdict
+from importlib import metadata
+
+from . import chimera
 
 PYITSX = os.path.join(os.path.dirname(sys.executable), 'pyitsx')
 RULE = {'ITS1': 50, '5.8S': 140, 'ITS2': 50}
 UNANCHORED_MIN = 150                        # ITS1 (no SSU) or ITS2 (no LSU) must be at least this long
 IUPAC = set('ACGTRYSWKMBDHVN')
-COMP = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
+COMP = chimera.COMP
 TIP_HEX = 16
+EVIDENCE = ('its1_parent', 'its1_identity', 'its1_parent_to_its2_side',     # chimeras.tsv, two_parent rows: tips
+            'its2_parent', 'its2_identity', 'its2_parent_to_its1_side')     # of this intake, and identities
 MAX_ITS = 3000        # real full ITS tops out near 2,500 bp (Cantharellus); longer is not one ITS
 
 
@@ -139,6 +151,7 @@ def run(inputs, outdir, cpus=6, log=print):
     missing = [n for n, _ in rows_in if n not in cls]         # readable, but no delimit row at all
     rows += [{'seq_id': n, 'strand': '', 'chimeric': '', **{k: '' for k in ('SSU', 'ITS1', '5.8S', 'ITS2', 'LSU')}} for n in missing]
     cls.update({n: 'other' for n in missing})
+    found_by = {n: 'pyitsx' for n, c in cls.items() if c == 'chimeric'}
     assert len(cls) == len(rows_in) == len(rows), 'every input gets exactly one class'
 
     full_in = os.path.join(outdir, 'full_input.fasta')
@@ -159,7 +172,23 @@ def run(inputs, outdir, cpus=6, log=print):
         if len(seq) > MAX_ITS:                 # e.g. a pasted contig that happens to contain an ITS
             cls[name] = 'overlong'
             continue
+        if len(chimera.cores(seq.upper())) > 1:
+            cls[name], found_by[name] = 'chimeric', 'motif'
+            continue
         groups[seq.upper()].append(name)
+    seq_of, evidence = {tip_id(s): s for s in groups}, {}
+    if len(seq_of) != len(groups):
+        raise RuntimeError(f'tip id collision at {TIP_HEX} hex digits; lengthen TIP_HEX')
+    for t, why in chimera.two_parent(seq_of, cpus, outdir).items():
+        for name in groups.pop(seq_of[t]):
+            cls[name], found_by[name], evidence[name] = 'chimeric', 'two_parent', why
+    raw = dict(rows_in)
+    n_cores = {n: chimera.core_copies(s) for n, s in raw.items()}
+    checks = Counter(found_by.values())
+    log(f'chimeric inputs by check: {dict(checks)}')
+    missed = sum(1 for n, k in n_cores.items() if k > 1 and found_by.get(n) != 'pyitsx')
+    if missed:
+        log(f'WARNING: {missed} inputs hold two copies of the 5.8S core without a chimera flag from pyitsx')
     for name, c in cls.items():
         if c == 'full' and name not in extracted:
             cls[name] = 'not_extracted'
@@ -183,12 +212,19 @@ def run(inputs, outdir, cpus=6, log=print):
             mh.write(f'{t}\t{len(names)}\t{",".join(sorted(names))}\n')
     tip_of = {n: tip_id(seq) for seq, names in groups.items() for n in names}
     with open(os.path.join(outdir, 'classes.tsv'), 'w') as fh:
-        fh.write('seq_id\tclass\ttip\tstrand\tanchors\tSSU\tITS1\t5.8S\tITS2\tLSU\n')
+        fh.write('seq_id\tclass\ttip\tstrand\tanchors\tSSU\tITS1\t5.8S\tITS2\tLSU\tchimera_check\ts58_cores\n')
         for r in rows:
             n = r['seq_id']
             fh.write('\t'.join([n, cls[n], tip_of.get(n, ''), r['strand'], anchors(r) if cls[n] != 'unreadable' else '']
-                               + [str(span(r[k])) for k in ('SSU', 'ITS1', '5.8S', 'ITS2', 'LSU')]) + '\n')
-    summary = {'input': len(rows), 'classes': dict(counts), 'extracted': sum(len(v) for v in groups.values()),
+                               + [str(span(r[k])) for k in ('SSU', 'ITS1', '5.8S', 'ITS2', 'LSU')]
+                               + [found_by.get(n, ''), str(n_cores[n])]) + '\n')
+    with open(os.path.join(outdir, 'chimeras.tsv'), 'w') as fh:
+        fh.write('\t'.join(['seq_id', 'chimera_check', 'length', 's58_cores', *EVIDENCE]) + '\n')
+        for n in sorted(found_by):
+            why = evidence.get(n, {})
+            fh.write('\t'.join([n, found_by[n], str(len(raw[n])), str(n_cores[n]), *(str(why.get(k, '')) for k in EVIDENCE)]) + '\n')
+    summary = {'input': len(rows), 'classes': dict(counts), 'chimeric_by_check': dict(checks),
+               'two_s58_cores_not_flagged_by_pyitsx': missed, 'pyitsx': metadata.version('pyitsx'), 'extracted': sum(len(v) for v in groups.values()),
                'unique': len(groups), 'singletons': sum(len(v) == 1 for v in groups.values()),
                'largest_identical_group': max((len(v) for v in groups.values()), default=0)}
     json.dump(summary, open(os.path.join(outdir, 'summary.json'), 'w'), indent=1)
