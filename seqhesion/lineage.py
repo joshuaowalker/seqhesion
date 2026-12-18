@@ -9,7 +9,8 @@ Matching a release to the previous one:
     our own extraction, and only over inputs present in both releases, so a group that merely
     gains new sequences is not penalised;
   * a new group inherits an old id iff the two are each other's best match (Jaccard) and the
-    Jaccard exceeds 1/2 -- most of each is the other;
+    Jaccard exceeds 1/2 -- most of each is the other; on a tie in Jaccard an unchanged tip set
+    wins, so every tip set still present keeps its id;
   * anything else gets a new id, minted once and never reused.
 Every comparison is logged (lineage.tsv); what to do with a comment on a group that split or
 merged is the curator's decision, not ours.
@@ -53,9 +54,11 @@ def _order(key):
     return ((1, str(key)),)
 
 
-def match(new, old):
-    """new, old: {key: set of inputs}. Returns (inherit {new key: old key}, rows), where rows hold
-    every new group's best old match and every old group's best new match with their overlaps."""
+def match(new, old, new_tips=None, old_tips=None):
+    """new, old: {key: set of inputs}; new_tips, old_tips (optional): {key: set of tip ids}, used
+    only to break ties in favour of an unchanged tip set. Returns (inherit {new key: old key},
+    rows), where rows hold every new group's best old match and every old group's best new match
+    with their overlaps."""
     common = set().union(*new.values()) & set().union(*old.values()) if new and old else set()
     by_input = collections.defaultdict(list)
     for k, s in old.items():
@@ -68,21 +71,37 @@ def match(new, old):
         for i in s & common:
             for o in by_input[i]:
                 ov[(k, o)] += 1
-    # inputs outside the comparison: on a tie in Jaccard, the candidate with fewer of them wins (a
-    # group and its parent can tie when the parent adds only inputs the other release holds in no
-    # group: 788 fine groups lost their ids to new coarse parents in 20261005.02f); then the
-    # lexically larger key, deterministically
+    # a group and its parent tie in Jaccard when the parent adds only inputs outside the comparison.
+    # On a tie, first a candidate with the very same tip set wins, so an unchanged tip set keeps its
+    # id (it always reaches Jaccard 1): a tip whose only read was replaced between releases leaves
+    # the parent with one input on each side that the other release lacks, and both parents then
+    # took the child as their best match (one id lost in 20261218.01f). Preferring the closer tip
+    # set on every tie instead also decided 8 ties between changed tip sets there, for 3 fewer
+    # continued ids. Then the candidate with fewer inputs outside the comparison (788 fine groups
+    # lost their ids to new coarse parents in 20261005.02f); then the lexically larger key
     extra_new = {k: len(s) - size_new[k] for k, s in new.items()}
     extra_old = {k: len(s) - size_old[k] for k, s in old.items()}
+
+    def same_tips(k, o):
+        a = new_tips.get(k) if new_tips else None
+        b = old_tips.get(o) if old_tips else None
+        return bool(a) and a == b
+
+    def tie_new(k, o):                                  # old candidate o for new group k
+        return (same_tips(k, o), -extra_old[o], _order(o))
+
+    def tie_old(o, k):                                  # new candidate k for old group o
+        return (same_tips(k, o), -extra_new[k], _order(k))
+
     best_new, best_old = {}, {}
     for (k, o), c in ov.items():
         j = c / (size_new[k] + size_old[o] - c)
-        if (j, -extra_old[o], _order(o)) > best_new.get(k, (-1, 0, ()))[:3]:
-            best_new[k] = (j, -extra_old[o], _order(o), o)
-        if (j, -extra_new[k], _order(k)) > best_old.get(o, (-1, 0, ()))[:3]:
-            best_old[o] = (j, -extra_new[k], _order(k), k)
-    best_new = {k: (j, o) for k, (j, _, _, o) in best_new.items()}
-    best_old = {o: (j, k) for o, (j, _, _, k) in best_old.items()}
+        cur = best_new.get(k)
+        if cur is None or j > cur[0] or (j == cur[0] and tie_new(k, o) > tie_new(k, cur[1])):
+            best_new[k] = (j, o)
+        cur = best_old.get(o)
+        if cur is None or j > cur[0] or (j == cur[0] and tie_old(o, k) > tie_old(o, cur[1])):
+            best_old[o] = (j, k)
     inherit = {k: o for k, (j, o) in best_new.items() if j > 0.5 and best_old[o][1] == k}
     rows = []
     for k, (j, o) in best_new.items():

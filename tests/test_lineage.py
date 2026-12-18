@@ -45,6 +45,41 @@ def test_a_parent_adding_only_unshared_inputs_does_not_take_the_childs_id():
     assert inherit[(0, 1)] == 'OLD' and (0, 9) not in inherit
 
 
+def test_a_tip_whose_read_was_replaced_keeps_the_parent_with_its_id():
+    # tip X's only read changed between releases (x_old gone, x_new added): on the shared inputs the
+    # parent equals its child in both releases, and each parent has one input the other lacks; the
+    # tip sets show which new group is which (20261218.01f gave the old parent's tip set a new id)
+    old = {'C': {'a', 'e'}, 'P': {'a', 'e', 'x_old'}}
+    new = {'c': {'a', 'e'}, 'p': {'a', 'e', 'x_new'}}
+    old_tips = {'C': {'A', 'E'}, 'P': {'A', 'E', 'X'}}
+    new_tips = {'c': {'A', 'E'}, 'p': {'A', 'E', 'X'}}
+    inherit, _ = lineage.match(new, old, new_tips, old_tips)
+    assert inherit == {'c': 'C', 'p': 'P'}
+    inherit, _ = lineage.match(new, old)                   # without the tips both parents take the child
+    assert inherit == {'c': 'C'}
+
+
+def test_a_parent_regaining_a_childs_lost_tip_continues_it():
+    # old C held tips A and X; X's read was replaced, and the new parent p holds A and X while the
+    # new child c holds only A: p is C with the same tips, so p keeps C's id
+    old = {'C': {'a', 'x_old'}}
+    new = {'c': {'a'}, 'p': {'a', 'x_new'}}
+    inherit, _ = lineage.match(new, old, {'c': {'A'}, 'p': {'A', 'X'}}, {'C': {'A', 'X'}})
+    assert inherit == {'p': 'C'}
+
+
+def test_closer_tips_do_not_break_a_tie_unless_identical():
+    # old O ties at 2/3 with a part of it (4 of its 6 inputs) and with a larger group (all 6, plus
+    # 3 inputs of Q and one new input n). The larger group's tips are closer to O's but not the
+    # same, so the old rule stands: the candidate with fewer inputs outside the comparison wins
+    old = {'O': set('abcdef'), 'Q': set('ghiq')}
+    new = {'part': set('abcd'), 'big': set('abcdefghin')}
+    old_tips = {'O': set('ABCDEF'), 'Q': set('GHIQ')}
+    new_tips = {'part': set('ABCD'), 'big': set('ABCDEFN')}
+    inherit, _ = lineage.match(new, old, new_tips, old_tips)
+    assert inherit == lineage.match(new, old)[0] == {'part': 'O'}
+
+
 def test_ties_between_keys_of_different_shapes_are_ordered():
     # a group key (component, node), a stem-node key (component, 'S', j) and a corpus key ('C', i) tie
     new = {(0, 1): {'a', 'b'}, (0, 'S', 0): {'a', 'b'}, ('C', 0): {'a', 'b'}}

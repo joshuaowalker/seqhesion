@@ -345,17 +345,19 @@ def read_tsv(path):
 
 
 def previous_groups(prev):
-    """{group_id: set of input_ids} and the ids ever minted, from a previous release directory."""
+    """{group_id: set of input_ids}, {group_id: set of tip_ids} and the ids ever minted, from a
+    previous release directory."""
     prev = Path(prev)
     inputs_of = collections.defaultdict(set)
     for r in read_tsv(prev / 'inputs.tsv'):
         if r['tip_id']:
             inputs_of[r['tip_id']].add(r['input_id'])
-    groups = collections.defaultdict(set)
+    groups, tips = collections.defaultdict(set), collections.defaultdict(set)
     for r in read_tsv(prev / 'group_members.tsv'):
         groups[r['group_id']] |= inputs_of[r['tip_id']]
+        tips[r['group_id']].add(r['tip_id'])
     minted = [(r['group_id'], r['release']) for r in read_tsv(prev / 'minted.tsv')]
-    return dict(groups), minted
+    return dict(groups), dict(tips), minted
 
 
 def dendrogram(linkage, tips):
@@ -551,15 +553,16 @@ def write_release(out, input_dir, intake_dir, components, all_components, thread
         log(f'corpus levels {cx["levels"]}: {len(cx["nodes"])} corpus groups')
 
     # antenomina: carry ids forward from the previous release, mint the rest
-    new = {(ci, nd): set().union(*(inputs_of_tip[t] for t in tt)) for ci, (_, _, _, _, tn) in enumerate(built_comps) for nd, tt in tn.items()}
+    tips_of = {(ci, nd): tt for ci, (_, _, _, _, tn) in enumerate(built_comps) for nd, tt in tn.items()}
     if cx:
-        new.update({('C', i): set().union(*(inputs_of_tip[t] for t in nd['tips'])) for i, nd in enumerate(cx['nodes'])})
+        tips_of.update({('C', i): nd['tips'] for i, nd in enumerate(cx['nodes'])})
     # stem nodes (schema 0.6): groups that live between two levels
     stems = {(ci, 'S', j): [tips[i] for i in x['tips']]
              for ci, (_, h, tips, _, _) in enumerate(built_comps) for j, x in enumerate(h.get('stem_nodes', []))}
-    new.update({key: set().union(*(inputs_of_tip[t] for t in tt)) for key, tt in stems.items()})
-    old, minted = previous_groups(previous) if previous else ({}, [])
-    inherit, rows = lineage.match(new, old)
+    tips_of.update(stems)
+    new = {key: set().union(*(inputs_of_tip[t] for t in tt)) for key, tt in tips_of.items()}
+    old, old_tips, minted = previous_groups(previous) if previous else ({}, {}, [])
+    inherit, rows = lineage.match(new, old, {key: set(tt) for key, tt in tips_of.items()}, old_tips)
     taken = {g for g, _ in minted}
     gid = {}
     # deterministic minting order: groups form a hierarchy (any two are nested or disjoint), so
