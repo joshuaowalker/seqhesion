@@ -99,7 +99,8 @@ relationships.
 11. **Releases and antenomina.** A release is a set of TSV tables and a JSON manifest. Each group
     has an *antenomen*: a stable id carried from release to release when a group and its
     predecessor are each other's best match and share more than half of the inputs both releases
-    hold. `lineage.tsv` logs every match, and an id is never reused.
+    hold. A group whose tips are unchanged always keeps its id. `lineage.tsv` logs every match,
+    and an id is never reused.
 
 The fine levels are where the shard trees resolve structure directly (to about 0.075). The coarse
 and corpus levels are relative: their groups are stable under resampling, but each is a starting
@@ -159,7 +160,10 @@ stops at 0.1. Without `--placements`, the release places ITS2-only inputs itself
 (`--no-place-its2` skips them). `--previous` carries group ids forward from an earlier release.
 
 Almost all of the compute is shard trees, one MAFFT L-INS-i alignment and one FastTree per shard.
-Trees are cached, so a rebuild after the corpus grows rebuilds only the shards that changed.
+Trees are cached under exactly what made them, but a component that gains or loses any sequence
+draws new covers, so after a corpus change most shards are new: in a rebuild after a change of a
+few percent, 742 of 37,602 trees could be reused. That rebuild took about 12 hours on one 18-core
+workstation.
 
 ## Releases
 
@@ -182,12 +186,13 @@ The columns are documented in `seqhesion/export.py` and listed in every manifest
 
 ## Status
 
-Version 0.2. seqhesion is in production on a corpus of fungal ITS sequences drawn mainly from
-MycoMap, with other sources: about 226,000 input sequences, 147,000 distinct full-ITS tips in
-4,174 components, and about 18,600 ITS2-only sequences placed on them. The method was developed and validated in a separate research prototype
-(simulation, reproducibility between independent covers, resampling of shards). The draft white
-paper in [`docs/whitepaper`](https://github.com/joshuaowalker/seqhesion/tree/main/docs/whitepaper) describes the method, its validation and its
-limits, and is revised alongside the code.
+Version 0.3. seqhesion is in production on a corpus of fungal ITS sequences drawn mainly from
+MycoMap, with other sources: about 341,000 input sequences, 220,000 distinct full-ITS tips in
+5,113 components, and about 29,400 ITS2-only sequences placed on them. The method was developed
+and validated in a separate research prototype (simulation, reproducibility between independent
+covers, resampling of shards). The draft white paper in
+[`docs/whitepaper`](https://github.com/joshuaowalker/seqhesion/tree/main/docs/whitepaper)
+describes the method, its validation and its limits, and is revised alongside the code.
 
 ## License
 

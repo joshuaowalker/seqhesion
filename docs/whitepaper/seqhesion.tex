@@ -29,7 +29,7 @@
 from many small overlapping trees\\[0.5ex]
 \large Draft}
 \author{Josh Walker\\ \small Independent Researcher \and Claude Code\\ \small (Claude Opus 5.5, Anthropic)}
-\date{Draft of 18 October 2026}
+\date{Draft of 18 December 2026}
 
 \begin{document}
 \maketitle
@@ -49,8 +49,8 @@ resampled (AUC 0.94). Coarser structure comes from separate layers of stratified
 first within each connected component and then across components. Group identities
 (\emph{antenomina}) persist across releases by a mutual-best-match rule, and partial ITS2-only
 sequences are placed onto the stored shard alignments without changing the hierarchy. On a corpus
-of 225,985 input sequences, drawn mainly from MycoMap with other sources (146,946 distinct full-ITS sequences in 4,174 components),
-\seqhesion{} produced 51,269 fine-level groups with per-group confidence. It is an evidence layer
+of 340,786 input sequences, drawn mainly from MycoMap with other sources (220,476 distinct full-ITS sequences in 5,113 components),
+\seqhesion{} produced 75,444 fine-level groups with per-group confidence. It is an evidence layer
 and a navigation aid for curators, not a phylogeny. This paper describes the method, the choices
 behind it and their limits, and the in-house experiments that support them.
 \end{abstract}
@@ -262,8 +262,11 @@ parameters. Two rules run through all of it:
 Step & Setting \\
 \midrule
 Intake & full ITS: ITS1 $\ge$ 50, 5.8S $\ge$ 140, ITS2 $\ge$ 50 bp; an unanchored flanking spacer
-         $\ge$ 150 bp; extracted full ITS $\le$ 3{,}000 bp \\
-Components & vsearch 90\% centroids, linked at 86\% centroid identity (production setting) \\
+         $\ge$ 150 bp; extracted full ITS $\le$ 3{,}000 bp; chimeric: flagged by pyitsx, or two copies
+         of the 5.8S core (27 bp, $\le$ 4 mismatches, $>$ 50 bp apart), or ITS1 and ITS2 sides whose
+         close relatives ($\ge$ 97\% over 90\% of the side) do not resemble the other side ($<$ 80\%) \\
+Components & vsearch 90\% centroids, linked at 86\% centroid identity (production setting) and
+         through any tip matching both at $\ge$ 90\% \\
 Neighbourhoods & vsearch global search, identity floor 80\% (60\% for small components, corpus-wide) \\
 Shards & 150 sequences (seed + 149 nearest); top-up to $\ge$ 30 members below 97\% identity to the
          seed; scaffold = 30 most abundant 85\% centroids \\
@@ -280,7 +283,8 @@ Corpus layer & super-units at 0.3; 3 representatives per unit, neighbour identit
         150 units per shard + 20 context units; 2 covers of depth 6; levels 0.4, 0.5, 0.75;
         merges on $<3$ votes verified by 8 more shards per round, until none remain; unit pairs on
         $<3$ votes unobserved \\
-Antenomina & mutual best match by Jaccard over shared inputs, $J > 1/2$ \\
+Antenomina & mutual best match by Jaccard over shared inputs, $J > 1/2$; on a tie, an unchanged
+         tip set wins, then the candidate with fewer inputs outside the comparison \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -300,7 +304,24 @@ at the boundary rather than truncated. Sequences with an LSU anchor and a usable
 incomplete ITS1 or 5.8S are classed \emph{ITS2-only}. They do not shape the hierarchy and are placed
 on it afterwards (Section~\ref{sec:placement}). Chimeric, unreadable, overlong (over 3{,}000 bp;
 real full ITS tops out near 2{,}500 bp) and otherwise incomplete sequences are dropped and counted
-by class. Full-ITS extracts are exactly dereplicated. Each distinct extract is a \emph{tip}, with an
+by class.
+
+Chimeras matter more than their numbers suggest. A read made of two ITS amplicons joined end to end,
+or of one sequence's ITS1 and another's ITS2, sits close to each parent clade in that clade's
+shards, so average linkage joins the two clades through it. Because clustering takes the longest
+sequences first, such a read also tends to become a centroid and join whole components. In release
+20261201.01f, 89 joined reads (0.04\% of tips) chained groups across orders, and adding shards
+around the merges they caused did not undo them. pyitsx's chimera flag is therefore backed by two
+checks of \seqhesion{}'s own on the extracted ITS, before clustering. A tip is dropped as chimeric
+if it holds two copies of the conserved 5.8S core (27 bp, at most 4 mismatches, more than 50 bp
+apart), or if its ITS1 side and its ITS2 side each have close relatives among the tips ($\ge$ 97\%
+identity over 90\% of the side) while no close relative of either side resembles the other side
+($<$ 80\%). The second check is deliberately narrow: identity here only asks whether a read is one
+molecule, and never groups tips. In release 20261218.02f the three checks dropped 1,881 of 340,786
+inputs. In a lab check against curators' per-specimen labels, fine groups whose second order held
+at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
+
+Full-ITS extracts are exactly dereplicated. Each distinct extract is a \emph{tip}, with an
 id derived from a hash of its sequence. Nothing is corrected: homopolymer errors, ambiguity codes
 and intragenomic variants are kept and their effects reported downstream.
 
@@ -359,7 +380,10 @@ once.
 Each shard is aligned with MAFFT L-INS-i \citep{katoh2005mafft5,katoh2013mafft}, run
 single-threaded for determinism. The alignment is trimmed with trimAl \texttt{-gappyout}
 \citep{capella2009trimal}, and a tree is inferred with FastTree under GTR with gamma-distributed
-rates \citep{price2010fasttree}. Each tree is then prepared as follows.
+rates \citep{price2010fasttree}. This recipe follows the tree builder of Dikarya
+(\url{https://dikarya.us}), Alan Rockefeller's phylogenetics web service for fungal ITS barcodes,
+which this project started from; \seqhesion{} applies it to many small overlapping shards instead
+of one tree per taxon. Each tree is then prepared as follows.
 \begin{enumerate}
   \item The scaffold and any context sequences are pruned.
   \item The members' own tree is rooted at its midpoint (a tree of two members is left as it is).
@@ -571,9 +595,12 @@ penalised. A new group $N$ inherits the id of an old group $P$ if and only if
   \item each is the other's best match by Jaccard similarity \citep{jaccard1912}, and
   \item $J(N,P) > 1/2$, i.e.\ most of each is the other.
 \end{itemize}
-On a tie in Jaccard, the candidate with fewer inputs outside the comparison wins. This matters
-when a group and its parent at a coarser level differ only by inputs the other release holds in no
-group. Every other group gets a newly minted id. Ids are eight Crockford base-32 characters shown
+On a tie in Jaccard, a candidate with the very same tip set wins first, so a tip set that is
+still present always keeps its id (it reaches $J = 1$). Then the candidate with fewer inputs
+outside the comparison wins. Ties arise when a group and its parent differ only by inputs outside
+the comparison: when the parent adds inputs the other release holds in no group, or when a tip's
+only read was replaced by another read of the same sequence, which leaves each release's parent
+with one input the other release lacks. Every other group gets a newly minted id. Ids are eight Crockford base-32 characters shown
 as \texttt{XXXX-XXXX}. They look random but are reproducible: a hash of the release's input
 fingerprint and the group's inputs, lengthened on a collision with any id ever minted. Ids are never
 reused. Every comparison is logged as a lineage event (continued, born or retired). Deciding what
@@ -606,7 +633,7 @@ join levels to placements.
 \section{Implementation and reproducibility}\label{sec:impl}
 
 \seqhesion{} is a Python package (NumPy \citep{harris2020numpy}, SciPy \citep{virtanen2020scipy},
-ETE~3 \citep{huerta2016ete3}) that calls vsearch, MAFFT, trimAl and FastTree, plus an HMM-based ITS
+ETE~3 \citep{huerta2016ete3}, edlib \citep{sosic2017edlib}) that calls vsearch, MAFFT, trimAl and FastTree, plus an HMM-based ITS
 extractor. A command-line interface runs intake, component splitting, cover planning, tree building,
 hierarchy construction, the coarse and corpus layers, and release writing.
 
@@ -666,20 +693,27 @@ time on eight instances, and under US\$10 of on-demand compute. The remaining st
 workstation: the hierarchy of the largest component (1{,}616 distinct trees) takes under five
 minutes, and writing the full release about 13 minutes. The cache holds about 560\,KB per tree.
 Because trees are cached by content, a later build only builds shards whose members changed.
-Placing the 18,583 placeable ITS2-only inputs of the current release took 100,347 shard
+In practice that is most of them: a component that gains or loses any sequence draws new covers.
+After a corpus change of a few percent (release 20261218.02f: 8,792 inputs added, 11,842 removed,
+and the chimera checks of Section~\ref{sec:intake}), only 742 of 37,602 distinct trees could be
+reused. That build ran on one 18-core workstation (13 processes, MAFFT on the CPU only) in about
+12 hours: 5.5 for the shard trees, 2.1 for the corpus layer and 3.4 for placement.
+Placing the 18,583 placeable ITS2-only inputs of release 20261018.01f took 100,347 shard
 re-inferences, 11.5 job-hours on the same instances.
 
 \paragraph{Optimised MAFFT.}
 Because alignment dominates, a faster MAFFT pays off directly. We used optimised builds of MAFFT
-7.526 that are required to give byte-identical output to stock MAFFT for our invocation, verified on
-canary sets of real shards before each was adopted. Their source and a technical report are public
-\citep{claude2026mafft}. On the Apple M1 workstation, the build used here runs L-INS-i 6.5 times
+7.526, developed with Alan Rockefeller, that are required to give byte-identical output to stock
+MAFFT for our invocation, verified on canary sets of real shards before each was adopted. Their
+source \citep{walker2026mafftfork} and a technical report \citep{claude2026mafft} are public. On the Apple M1 workstation, the build used here runs L-INS-i 6.5 times
 faster than stock in a single run and 4.6 times faster with eight alignments at a time, the
 production setting. On AWS, a build that ports the vector kernels to AVX-512 runs 5.1--5.9 times
 faster than stock with four alignments at a time. Choosing c7a instances, with four physical cores,
 over c7i, with two hyperthreaded cores, gained a further factor of about 1.7 (16.0 against 26.9
 seconds per shard). With stock MAFFT the same build would have needed roughly five times the
-core-hours. Because the output is byte-identical, the optimised builds share the tree cache with
+core-hours. Releases since November 2026 use version 7.526-opt9m, whose speedups since those
+builds are largely Alan Rockefeller's, made with OpenAI Codex and Claude Code for the Dikarya
+service. Because the output is byte-identical, the optimised builds share the tree cache with
 stock MAFFT, and the choice of build never changes a result. The work behind them also found that
 stock MAFFT itself is not identical across platforms: whether the compiler fuses multiply-adds
 changed about a third of alignments, which is why the reference on Linux is a clang build with fused
@@ -714,24 +748,30 @@ Section~\ref{sec:res-rooting} says otherwise, the experiments predate midpoint r
 
 \begin{table}[t]
 \centering\small
-\caption{Scale of the current production build.}
+\caption{Scale of two production builds: 20261018.01f, on which the results below were measured,
+and the current release, 20261218.02f.}
 \label{tab:scale}
-\begin{tabular}{@{}lr@{}}
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Input sequences & 225,985 \\
-\quad ITS2-only (not built; placed on the hierarchy) & 19,589 (18,580 placed) \\
-Distinct full-ITS tips & 146,946 \\
-Components built & 4,174 \\
-Fine groups (levels 0.005--0.1) & 51,269 \\
-Stem nodes (between levels) & 17,767 \\
-Coarse groups (levels 0.125--0.3) & 3,917 \\
-Super-units for the corpus layer & 4,769 \\
-Corpus groups (levels 0.4--0.75) & 1,603 \\
+ & 20261018.01f & 20261218.02f \\
+\midrule
+Input sequences & 225,985 & 340,786 \\
+\quad ITS2-only (not built; placed on the hierarchy) & 19,589 & 30,854 \\
+\quad\quad placed & 18,580 & 29,429 \\
+\quad chimeric (dropped) & 253 & 1,881 \\
+Distinct full-ITS tips & 146,946 & 220,476 \\
+Components built & 4,174 & 5,113 \\
+Fine groups (levels 0.005--0.1) & 51,269 & 75,444 \\
+Stem nodes (between levels) & 17,767 & 27,460 \\
+Coarse groups (levels 0.125--0.3) & 3,917 & 5,591 \\
+Super-units for the corpus layer & 4,769 & 6,258 \\
+Corpus groups (levels 0.4--0.75) & 1,603 & 2,098 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:scale} summarises the current corpus (release 20261018.01f). The largest component, a
+Table~\ref{tab:scale} gives the scale of release 20261018.01f, on which the results below were
+measured, and of the current release, 20261218.02f. In 20261018.01f the largest component, a
 \emph{Cortinariaceae} component of 8,806 tips, is the test bed for the coarse layer below. In the
 release with pooled covers and pooled pull, negative margins were rare: 0.6\%, 0.2\%, 0.2\% and 0\%
 of groups of 2--5, 6--20, 21--199 and 200+ tips.
@@ -987,8 +1027,8 @@ markers or on environmental amplicon data.
 \section{Availability}\label{sec:availability}
 
 \seqhesion{} is open source under the BSD 3-Clause licence. Source code: \url{https://github.com/joshuaowalker/seqhesion}; package \texttt{seqhesion} on PyPI
-(version 0.2.1). This paper is a companion to the repository and is revised there.
-It requires Python $\ge$ 3.10, NumPy, SciPy and ETE~3, pyitsx \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
+(version 0.3.0). This paper is a companion to the repository and is revised there.
+It requires Python $\ge$ 3.10, NumPy, SciPy, ETE~3 and edlib, pyitsx $\ge$ 0.1.1 \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
 trimAl and FastTree.
 
 \section*{Acknowledgements}
@@ -996,7 +1036,8 @@ The sequences analysed here come mainly from MycoMap (its sequence pages, CSV ex
 records are mostly iNaturalist observations, plus MycoPortal and Mushroom Observer records;
 additional ITS sequences recorded on iNaturalist observations; and type sequences from GenBank. We thank the community scientists, sequencing laboratories and
 sequence validators whose vouchered collections and consensus sequences make up that corpus; the
-method exists to make their work easier to navigate.
+method exists to make their work easier to navigate. We thank Alan Rockefeller for the Dikarya tree
+builder, whose recipe the shard trees follow, and for his work on the optimised MAFFT builds.
 
 \paragraph{Author contributions.} J.W.\ conceived the project, set its principles and made the
 design decisions. Claude Code (Claude Opus 5.5, Anthropic) implemented the software, ran the
