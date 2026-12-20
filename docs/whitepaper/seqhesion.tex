@@ -29,7 +29,7 @@
 from many small overlapping trees\\[0.5ex]
 \large Draft}
 \author{Josh Walker\\ \small Independent Researcher \and Claude Code\\ \small (Claude Opus 5.5, Anthropic)}
-\date{Draft of 18 December 2026}
+\date{Draft of 20 December 2026}
 
 \begin{document}
 \maketitle
@@ -45,7 +45,7 @@ holds both records the diameter of the smallest clade containing them; the media
 the pair's join level. Average linkage over the observed pairs only gives a hierarchy cut at fixed
 tree-distance levels. Every group carries its evidence: cohesion, pull towards outside groups, and
 their difference, the \emph{margin}, which predicted which groups recur when the shard trees are
-resampled (AUC 0.94). Coarser structure comes from separate layers of stratified sparse shards,
+resampled (AUC 0.92). Coarser structure comes from separate layers of stratified sparse shards,
 first within each connected component and then across components. Group identities
 (\emph{antenomina}) persist across releases by a mutual-best-match rule, and partial ITS2-only
 sequences are placed onto the stored shard alignments without changing the hierarchy. On a corpus
@@ -771,7 +771,7 @@ Corpus groups (levels 0.4--0.75) & 1,603 & 2,098 \\
 \end{table}
 
 Table~\ref{tab:scale} gives the scale of release 20261018.01f, on which the results below were
-measured, and of the current release, 20261218.02f. In 20261018.01f the largest component, a
+measured unless another release is named, and of the current release, 20261218.02f. In 20261018.01f the largest component, a
 \emph{Cortinariaceae} component of 8,806 tips, is the test bed for the coarse layer below. In the
 release with pooled covers and pooled pull, negative margins were rare: 0.6\%, 0.2\%, 0.2\% and 0\%
 of groups of 2--5, 6--20, 21--199 and 200+ tips.
@@ -782,31 +782,48 @@ To test whether the per-group evidence means anything, we bootstrapped the shard
 20 resamples, a component's distinct trees were drawn with replacement \citep{efron1979bootstrap},
 and the consensus levels and hierarchy were rebuilt from them alone. A group \emph{recurs} in a
 resample if the resample has a group at the same level that is its mutual best match with
-$J > 1/2$ (the antenomen rule). Over 334 components (25.6K group-levels), 80--93\% of groups
+$J > 1/2$ (the antenomen rule). On an October 2026 release (334 components, 25.6K group-levels), 80--93\% of groups
 recurred in at least 95\% of resamples and 1--4\% in fewer than half. Pairs were the least stable
 group size (4.7\% below one half).
 
 Table~\ref{tab:auc} gives each measure's ability to flag groups that recur rarely, as the area
-under the ROC curve \citep{hanley1982auc}. Overall the margin ties with the best
-candidate tried (a median over members, within 0.003), and in groups of 101+ tips it is the best
+under the ROC curve \citep{hanley1982auc}. On the October release the margin tied overall with the best
+candidate tried (a median over members, within 0.003), and in groups of 101+ tips it was the best
 (0.83). The maximum-over-members pull it replaced scored well overall only because of small groups.
 A fixed split-half agreement between the two covers (the former ``replication'' measure) did
 \emph{not} predict recurrence: groups it flagged recurred at the same mean rate as the rest (0.960
 vs 0.966). It was dropped in favour of pooling both covers.
 
+We repeated the test with the same sampling design on release 20261201.01f, after the corpus had grown
+by half (338 components, 41.5K group-levels). Overall, 81\% of groups recurred in at least 95\% of
+resamples and 3\% in fewer than half. The margin still flagged the unstable groups at the fine levels
+(0.92), slightly less well than in October, but in groups of 101+ tips it no longer beat cohesion alone
+(0.80 against 0.81). In the coarse layers of 158 components (4.7K group-levels at 0.125--0.3) it
+scored 0.89, against 0.81 for cohesion alone.
+
 \begin{table}[t]
 \centering\small
 \caption{AUC for flagging groups that recur in few bootstrap resamples of the shard trees
-(334 components, 20 resamples each; one component 5). At 101+ tips no group recurred in under half
-the resamples, so only the $<95\%$ column is defined there.}
+(20 resamples each; one October component 5). At 101+ tips almost no group recurred in under half the
+resamples (none of 194 in October; 4 of 297 fine and 2 of 1,356 coarse groups in 20261201.01f), so only
+the $<95\%$ column is given there.}
 \label{tab:auc}
 \begin{tabular}{@{}lccc@{}}
 \toprule
 Measure & recur $<50\%$ & recur $<95\%$ & recur $<95\%$, groups of 101+ tips \\
 \midrule
+\multicolumn{4}{@{}l}{\emph{October 2026 release, fine levels (334 components)}} \\
 margin = cohesion $-$ pooled pull & 0.94 & 0.87 & 0.83 \\
 cohesion $-$ max-over-members pull & 0.92 & 0.85 & 0.69 \\
 cohesion alone & 0.80 & 0.72 & 0.61 \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Release 20261201.01f, fine levels (338 components)}} \\
+margin & 0.92 & 0.83 & 0.80 \\
+cohesion alone & 0.76 & 0.69 & 0.81 \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Release 20261201.01f, coarse levels 0.125--0.3 (158 components)}} \\
+margin & 0.89 & 0.84 & 0.80 \\
+cohesion alone & 0.81 & 0.82 & 0.81 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -885,27 +902,36 @@ Strophariaceae from 0.53 to 1.00. \emph{Cortinariaceae} itself was the exception
 height 0.64) and 1.00 in the other only at 1.10, above the stable range. The production cover design, run on the same set, gave a
 family F1 of 0.97 and agreed with the experimental draws at ARI 0.70--0.88.
 
-Over the whole corpus we built two independent production plans over all 4,813 super-units
-(2,677 and 2,658 shards; the release uses plan A). Each observed about 27\% of all unit pairs, with a
-median of 4 votes per observed pair: the cover samples neighbourhoods of units, not all pairs.
+Over the whole corpus we built two independent production plans, for release 20261006.01f (4,813
+super-units; 2,677 and 2,658 shards) and again for release 20261218.02f (6,258 super-units; 3,723 and
+3,648 shards, including the verification rounds described below). Both releases use plan A. The cover
+samples neighbourhoods of units, not all pairs: each plan observed about 27\% of all unit pairs in the
+first case and 24\% in the second, where the 13\% with at least 3 votes are used.
 
 \begin{center}\small
 \begin{tabular}{@{}lccc@{}}
 \toprule
 Corpus level & 0.4 & 0.5 & 0.75 \\
 \midrule
+\multicolumn{4}{@{}l}{\emph{Release 20261006.01f (146,875 tips)}} \\
 ARI between plans A and B & 0.935 & 0.943 & 0.931 \\
 Corpus groups (2+ units), plan A (B) & 969 (990) & 827 (847) & 452 (452) \\
 Groups of A recurring in B (lineage rule) & 91\% & 88\% & 77\% \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Release 20261218.02f (220,476 tips)}} \\
+ARI between plans A and B & 0.938 & 0.979 & 0.916 \\
+Corpus groups (2+ units), plan A (B) & 1,274 (1,246) & 1,030 (1,047) & 568 (541) \\
+Groups of A recurring in B (lineage rule) & 89\% & 91\% & 79\% \\
 \bottomrule
 \end{tabular}
 \end{center}
-The two plans agree about as well as the lab draws did, with fewer votes per pair, and recurrence
-falls with height as it should: the 0.75 level is the least certain and is reported as such through
-each group's margin (median 0.53, 0.49 and 0.41 at the three levels). As a sanity check only, over
-the 174 families with at least 30 tips the mean best-node F1 was 0.92 in both plans against 0.66
-with components kept apart; over 446 genera, 0.89 against 0.76. In release 20261018.01f, 1,572 of
-the 1,603 corpus groups span more than one component.
+The plans agree about as well as the lab draws did, with fewer votes per pair, and about as well after
+the corpus grew by half as before. The 0.75 level is the least certain in both releases, and is
+reported as such through each group's margin (median 0.52, 0.50 and 0.45 at the three levels in
+20261218.02f). As a sanity check only, over the 215 families with at least 30 tips in that release the
+mean best-node F1 was 0.93 in plan A and 0.92 in plan B, against 0.69 with components kept apart; over
+556 genera, 0.90 in both against 0.78. There, 2,024 of the 2,098 corpus groups span more than one
+component.
 
 \paragraph{Verification.}
 Curators reported a few corpus groups that joined clades of different orders. Each rested on a
@@ -913,11 +939,12 @@ bridge unit pair seen by one or two corpus trees. Deeper covers did not cure thi
 (4.6 times the trees) 41\% of such pairs still had two votes or fewer. Over the whole corpus,
 verification rounds (Section~\ref{sec:corpus}) reduced thin merges from 157 to 84, 49, 12, 6, 1
 and 0 over six rounds (124 extra trees), and the layer stayed close to the unverified one (ARI
-0.995, 0.965 and 0.975 at 0.4, 0.5 and 0.75); every reported case came apart. In the current
-release the rounds went from 96 to 1 thin merge after six rounds, and that one did not clear in
+0.995, 0.965 and 0.975 at 0.4, 0.5 and 0.75); every reported case came apart. In release
+20261018.01f the rounds went from 96 to 1 thin merge after six rounds, and that one did not clear in
 four more: a two-sequence component whose weak joins move to a new partner each round. With the
-3-vote minimum it joins nothing below 0.95, so no merge at or below 0.75 in the release rests on
-fewer than 3 votes.
+3-vote minimum it joins nothing below 0.95, so no corpus merge at or below 0.75 in that release rests on
+fewer than 3 votes. In release 20261218.02f the rounds cleared every thin merge, in 11 rounds (221 extra
+trees); in its plan B they took 7 (153 trees).
 
 \subsection{Placement of ITS2-only sequences}\label{sec:res-placement}
 
