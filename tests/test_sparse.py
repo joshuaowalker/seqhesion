@@ -28,7 +28,7 @@ def test_combined_linkage_keeps_units_and_raises_low_layer_merges():
 def test_layer_with_no_cross_unit_votes(monkeypatch):
     # a small component whose lone-tip unit shares no shard with the rest (its only shard held no
     # other member, so as_context dropped it): a layer of separate units, not a crash
-    monkeypatch.setattr(sparse, 'unit_pairs', lambda *a, **k: (np.zeros(0, np.int64), np.zeros(0)))
+    monkeypatch.setattr(sparse, 'unit_pairs', lambda *a, **k: (np.zeros(0, np.int64), np.zeros(0), None))
     layer = sparse.build_layer([], [], ['a', 'b', 'c'], np.array([0, 0, 1]), log=lambda *a: None)
     assert layer['units'] == 2 and layer['unit_pairs_observed'] == 0
     for L in layer['levels']:

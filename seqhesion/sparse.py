@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 
 from . import cover, shardtrees
-from .coassoc import consensus_levels, hierarchy as linkage, pooled, votes_at
+from .coassoc import consensus_levels, hierarchy as linkage, pooled, tree_scales, tree_votes, votes_at
 from .fasta import read_fasta, write_fasta
 from .hierarchy import cut, group_pull, rnd
 
@@ -202,28 +202,37 @@ def _write(path, obj):
     Path(f'{path}.tmp').replace(path)
 
 
-def unit_pairs(lines, widths, tips, unit, join='identical', procs=8):
+def unit_pairs(lines, widths, tips, unit, join='identical', procs=8, rescale=False):
     """Every vote on a tip pair spanning two units, by unit pair: (UK unit-pair keys a*U+b, a<b,
-    sorted; UV their join levels, sorted within a key)."""
+    sorted; UV their join levels, sorted within a key; scales). With rescale, each tree's votes are
+    first divided by its distance scale (coassoc.tree_scales, fitted on these unit pairs), and
+    `scales` holds one per tree; without, it is None."""
     n, U = len(tips), int(unit.max()) + 1
     index = {t: i for i, t in enumerate(tips)}
-    KK, VV = consensus_levels(lines, widths, index, procs, join)[3]
-    ui, uj = unit[KK // n], unit[KK % n]
+    K, V, T = tree_votes(lines, widths, index, procs, join)
+    ui, uj = unit[K // n], unit[K % n]
     keep = ui != uj
     UK = np.minimum(ui, uj)[keep].astype(np.int64) * U + np.maximum(ui, uj)[keep]
-    UV = VV[keep]
+    UV, UT = V[keep], T[keep]
+    scales = None
+    if rescale:
+        order = np.lexsort((UT, UK))
+        UK, UV, UT = UK[order], UV[order], UT[order]
+        scales = tree_scales(UK, UV, UT, widths)
+        UV = (UV / scales[UT]).astype(np.float32)
     order = np.lexsort((UV, UK))
-    return UK[order], UV[order]
+    return UK[order], UV[order], scales
 
 
-def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print, levels=COARSE_LEVELS, min_votes=0):
+def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print, levels=COARSE_LEVELS, min_votes=0,
+                rescale=False):
     """The layer over units from prepared shard trees: unit-pair medians of every vote on a tip
     pair spanning two units, average linkage over observed unit pairs, cut at `levels`. A unit pair
     on fewer than `min_votes` votes counts as unobserved (the corpus layer's backstop against joins
     resting on one or two trees). Each merge records the votes on the observed cross pairs behind
-    it (`votes`)."""
+    it (`votes`). rescale: put every tree's votes on one distance scale first (`unit_pairs`)."""
     U = int(unit.max()) + 1
-    UK, UV = unit_pairs(lines, widths, tips, unit, join, procs)
+    UK, UV, scales = unit_pairs(lines, widths, tips, unit, join, procs, rescale)
     starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]]) if len(UK) else np.array([], np.int64)
     counts = np.diff(np.r_[starts, len(UK)])
     dropped = 0
@@ -259,7 +268,10 @@ def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print,
         + (f'; {dropped} on < {min_votes} votes left out' if min_votes > 1 else '') + '), '
         f'median {int(np.median(counts)) if len(counts) else 0} votes; groups of 2+ units per level '
         + ', '.join(f'{lv["level"]}: {len(lv["groups"])}' for lv in out_levels))
+    if scales is not None:
+        log('tree scales: 5% {:.2f}, median {:.2f}, 95% {:.2f}'.format(*np.percentile(scales, [5, 50, 95])))
     return {'method': METHOD, 'unit_level': UNIT_LEVEL, 'units': U, 'unit_of_tip': unit.tolist(),
+            'tree_scales': None if scales is None else [round(float(x), 4) for x in scales],
             'unit_pairs_observed': len(ukeys), 'unit_pairs': U * (U - 1) // 2,
             'min_votes': min_votes, 'unit_pairs_below_min_votes': dropped,
             'linkage': [[int(r[0]), int(r[1]), None if not np.isfinite(r[2]) else float(r[2]), int(r[3])] for r in Z],

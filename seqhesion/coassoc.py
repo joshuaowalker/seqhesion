@@ -390,6 +390,73 @@ def joins(line):
     return np.concatenate(ks), np.concatenate(vs)
 
 
+def tree_votes(lines, widths, index, procs, value='identical'):
+    """(K, V, T): every tree's join level for every pair it holds, with the tree (its position in
+    `lines`) that cast it; sorted by pair, then tree, so what is computed from them does not depend
+    on which worker finished first."""
+    K, V, T = [], [], []
+    with Pool(procs, initializer=_init, initargs=(index, value)) as pool:
+        for t, (k, v) in enumerate(pool.imap(_joins, list(zip(lines, widths)), chunksize=16)):
+            K.append(k)
+            V.append(v)
+            T.append(np.full(len(k), t, np.int32))
+    K, V, T = np.concatenate(K), np.concatenate(V), np.concatenate(T)
+    order = np.lexsort((T, K))
+    return K[order], V[order], T[order]
+
+
+def tree_scales(K, V, T, widths, prior=1.0, tol=1e-6, max_iter=500):
+    """Each tree's distance scale, relative to the others: tree t measures the pairs it shares with
+    other trees at scale[t] times their consensus. Divide its votes by it before pooling them.
+
+    Trees differ in scale because trimming keeps more or fewer variable columns: over the corpus
+    shards of 20261218.02f the scale runs from about 0.6 to 1.5 (5-95%) and follows the trimmed
+    width, while levels are absolute, so narrow trees joined units too low. Fitted from the votes
+    alone: log vote = pair + tree, by least squares (conjugate gradients on the tree effects). A pair
+    only one tree holds says nothing about scale and takes no part; `prior` is the weight, in votes, of
+    the assumption that a tree is on the common scale, which only matters for a tree sharing a handful
+    of pairs and leaves a tree sharing none at 1. Votes under the data's resolution (1 / width) count
+    as that. The vote-weighted mean log scale is 0, so levels keep their meaning on average.
+    K, V, T: as `tree_votes` returns them. Returns an array, one scale per tree."""
+    n = len(widths)
+    if not len(K):
+        return np.ones(n)
+    starts = np.flatnonzero(np.r_[True, K[1:] != K[:-1]])
+    counts = np.diff(np.r_[starts, len(K)])
+    shared = np.repeat(counts >= 2, counts)
+    if not shared.any():
+        return np.ones(n)
+    floor = 1.0 / np.maximum(np.asarray(widths, float), 1.0)
+    t = T[shared]
+    y = np.log(np.maximum(V[shared].astype(np.float64), floor[t]))
+    c = counts[counts >= 2]
+    first = np.r_[0, np.cumsum(c)[:-1]]
+
+    def within(x):                                  # x less its pair's mean
+        return x - np.repeat(np.add.reduceat(x, first) / c, c)
+
+    votes = np.bincount(t, minlength=n).astype(float)
+    b = np.bincount(t, within(y), n)
+    pre = 1.0 / (votes + prior)
+    s, r = np.zeros(n), b
+    z = pre * r
+    p, rz = z, r @ z
+    stop = tol * np.sqrt(rz)
+    for _ in range(max_iter):
+        if np.sqrt(rz) <= stop:
+            break
+        q = np.bincount(t, within(p[t]), n) + prior * p
+        a = rz / (p @ q)
+        s, r = s + a * p, r - a * q
+        z = pre * r
+        p, rz = z + (r @ z) / rz * p, r @ z
+    else:
+        raise RuntimeError(f'tree scales did not converge in {max_iter} steps')
+    s -= np.average(s, weights=votes)
+    s[votes == 0] = 0.0
+    return np.exp(s)
+
+
 def consensus_levels(lines, widths, index, procs, value='identical'):
     """(keys, median join level, shards holding the pair, (K, V) every shard's value) over one
     cover's prepared shard trees (`shardtrees.read`). `widths` (trimmed alignment columns) set

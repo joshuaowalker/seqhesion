@@ -12,6 +12,10 @@ Components are cut apart at 86% centroid identity, so nothing relates them. Here
                and distant ones (ITS unalignable across orders) never do. A shard holds one random
                member of each of its units, plus one random member of each of the seed's next
                CONTEXT units as rooting candidates, pruned like the scaffold
+  scale        each tree's join levels are divided by its distance scale, fitted from the votes alone
+               (coassoc.tree_scales, 2026-12-21): trimming keeps more or fewer variable columns, so
+               trees measured the same units at 0.6 to 1.5 times the consensus, and those on few
+               columns joined unrelated units below absolute levels
   layer        as the component layer (sparse.build_layer): unit-pair median join levels, average
                linkage over observed unit pairs only (units nothing connects stay a forest), cut
                at LEVELS, with cohesion / pull / margin per group
@@ -69,10 +73,11 @@ VERIFY_CONTEXT = 10           # random rooting units per verification shard (pru
 VERIFY_ROUNDS = 6             # at most; stop earlier when nothing is thin
 METHOD = ('corpus layer: super-units = each component\'s groups (and lone tips) at 0.3; a cover over units by '
           'representative identity (2 covers, depth 6, 150 units per shard, one random member each, the seed\'s next 20 '
-          'units as rooting context); unit-pair median join level, average linkage over observed unit pairs; '
+          'units as rooting context); every tree\'s join levels divided by its distance scale (coassoc.tree_scales); '
+          'unit-pair median join level, average linkage over observed unit pairs; '
           'verification rounds: every merge <= 0.75 on < 3 votes gets its cross unit pairs into 8 more shards, with random '
           'units as non-voting context (repeated until nothing is thin); unit pairs on < 3 votes count as '
-          'unobserved; v2 (2026-10-16)')
+          'unobserved; v3 (2026-12-21)')
 
 
 def super_units(region_dirs, hierarchy_name, log=print):
@@ -202,7 +207,7 @@ def layer(out, procs=8, log=print):
     u = json.load(open(out / 'units.json'))
     _, lines, widths = shardtrees.read(out, 0)
     lay = sparse.build_layer(lines, widths, u['tips'], np.array(u['unit_of_tip']), procs=procs, log=log, levels=LEVELS,
-                             min_votes=MIN_VOTES)
+                             min_votes=MIN_VOTES, rescale=True)
     lay['verify_rounds'] = sorted({s['verify_round'] for s in json.load(open(out / 'manifest.json'))['shards'].values()
                                    if 'verify_round' in s})
     lay.update({'method': METHOD, 'unit_level': UNIT_LEVEL, 'source': f'{len(lines)} corpus shard trees'})
@@ -219,7 +224,7 @@ def thin_merges(out, procs=8, below=VERIFY_BELOW):
     unit = np.array(u['unit_of_tip'])
     U = int(unit.max()) + 1
     _, lines, widths = shardtrees.read(out, 0)
-    UK, UV = sparse.unit_pairs(lines, widths, u['tips'], unit, procs=procs)
+    UK, UV, _ = sparse.unit_pairs(lines, widths, u['tips'], unit, procs=procs, rescale=True)
     starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]])
     counts = np.diff(np.r_[starts, len(UK)])
     ukeys = UK[starts]
