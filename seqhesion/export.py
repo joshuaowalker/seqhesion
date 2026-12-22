@@ -43,8 +43,14 @@ behind the merge that forms the group: a coarse- or corpus-layer merge; empty fo
 fine merge) and weakest_votes (the fewest votes on any layer merge in its subtree: a group whose
 subtree holds a merge seen by one or two trees is only as good as that merge, whatever its cohesion,
 which pools every vote in the group). dendrogram/*.merges.tsv gains votes (layer rows only). The
-corpus layer is verified (seqhesion.corpus: thin merges get more shards with random context) and
-counts a unit pair on fewer than 3 votes as unobserved.
+corpus layer is verified (seqhesion.corpus: verdicts that hinge on thin pairs get more shards with
+random context).
+
+Corpus layer v3 (2026-12-21; same columns, so no new schema number; the manifest's corpus_layer names
+the version): a unit pair on fewer than 3 votes can raise a corpus join but not make or lower one, and
+every shard tree is put on a common distance scale first. Up to v2 such pairs counted as unobserved;
+now a corpus group's cohesion, votes, pull, margin, held and join_votes, and the observed and votes of
+its merge, count them too, so these values do not compare with those of a v2 release.
 
 0.8 (2026-10-18): a group born in the coarse layer (levels 0.125 ... 0.3) gains spread,
 spread_median, identity_min and identity_median, measured as for fine groups: spread from the
