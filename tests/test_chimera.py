@@ -77,9 +77,21 @@ def test_verdict():
     why = judge(joined, [a], [b])
     assert why['its1_parent'] == 't0' and why['its2_parent'] == 't1'
     assert max(why['its1_parent_to_its2_side'], why['its2_parent_to_its1_side']) < chimera.CROSS_ID
-    assert judge(joined, [a, mutate(joined, 6)], [b]) is None               # one relative fits both sides
+    assert judge(joined, [a, mutate(joined, 6)], [b]) is None               # as many relatives fit both sides
     assert judge(joined, [a], []) is None and judge(joined, [], [b]) is None     # no evidence on a side
     assert judge(a, [mutate(a, 5)], [mutate(a, 9)]) is None
+
+
+def test_a_chimera_read_again_does_not_clear_itself():
+    a, b = its(), its()
+    joined = chimera.sides(a)[0] + chimera.sides(b)[1]
+    again = [mutate(joined, 3) for _ in range(2)]
+    near = lambda s, n: [mutate(s, 3) for _ in range(n)]
+    why = judge(joined, again + near(a, 3), again + near(b, 3))
+    assert why['its1_parent'] == 't2' and why['its2_parent'] == 't7'         # the closest parent, not the twin
+    assert judge(joined, again + near(a, 2), again + near(b, 3)) is None     # the parents must outnumber the twins ...
+    assert judge(joined, again + near(a, 3), again + near(b, 2)) is None     # ... on both sides
+    assert judge(a, near(a, 1) + near(joined, 9), near(a, 9)) is None        # a parent is not its chimeras' chimera
 
 
 def test_verdict_passes_length_variants():
@@ -96,8 +108,9 @@ def test_two_parent_finds_only_the_chimera(tmp_path):
     tips = {f'a{i}': mutate(a, 3) for i in range(6)} | {f'b{i}': mutate(b, 3) for i in range(6)}
     tips['lone'] = its()
     tips['chim'] = chimera.sides(a)[0] + chimera.sides(b)[1]
+    tips['chim_again'] = mutate(tips['chim'], 2)                                 # the two do not clear each other
     found = chimera.two_parent(tips, threads=2, tmpdir=tmp_path)
-    assert set(found) == {'chim'}
+    assert set(found) == {'chim', 'chim_again'}
     assert found['chim']['its1_parent'][0] == 'a' and found['chim']['its2_parent'][0] == 'b'
     assert list(tmp_path.iterdir()) == []                                        # nothing left behind
     assert chimera.two_parent({'x': dna(400)}, 1) == {}

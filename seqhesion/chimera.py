@@ -8,12 +8,14 @@ run on the extracted full ITS, before clustering:
 
   motif        two copies of the conserved 5.8S core: two amplicons joined end to end. One ITS holds one.
   two_parent   one 5.8S, but the ITS1 side and the ITS2 side come from different sequences: each side has
-               close relatives among the tips (>= SIDE_ID over >= SIDE_COV of the side), and no close
-               relative of either side resembles the other side (all < CROSS_ID).
+               close relatives among the tips (>= SIDE_ID over >= SIDE_COV of the side), and most of them,
+               for either side, do not resemble the other side (< CROSS_ID).
 
 The second is deliberately narrow. Identity here asks whether one read is one molecule; it never groups
-tips. One relative that fits both sides clears a tip, so chimeras between relatives, and a chimera read
-more than once, pass. Sides are compared with the relatives' whole sequences by infix alignment: comparing
+tips. Chimeras between relatives pass. A relative that fits both sides may be the same chimera read again,
+so it does not clear a tip by itself (until 2026-12-21 it did, and 13 of the 16 chimeras a corpus scan
+found in release 20261222.01f had cleared each other); it speaks for the tip, against the relatives
+that fit one side only, and a tip passes when those are not the majority on both sides. Sides are compared with the relatives' whole sequences by infix alignment: comparing
 the relatives with each other instead flagged real length variation (Leccinum, Armillaria).
 """
 import subprocess
@@ -27,7 +29,7 @@ SIDE_ID = 0.97
 SIDE_COV = 0.9
 CROSS_ID = 0.80
 SIDE_MIN = (80, 200)                       # bases before the core and from its start, for sides worth searching
-RELATIVES = 4                              # close relatives looked up per side
+RELATIVES = 64                             # close relatives looked up per side: enough to outnumber a repeated chimera
 COMP = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
 
 # a match with <= CORE_MISMATCHES mismatches leaves at least one of CORE_MISMATCHES + 1 pieces intact
@@ -75,19 +77,30 @@ def resemblance(side, seq):
 
 def verdict(pair, rel1, rel2, seqs):
     """None, or the evidence that the sides come from different sequences. rel1, rel2: each side's close
-    relatives, [(identity, tip)], best first."""
+    relatives, [(identity, tip)], best first. The parents named are each side's closest relatives that do
+    not resemble the other side, with the best resemblance any of those reaches."""
     if not rel1 or not rel2:
         return None
-    cross = []
+    both = {t for _, t in rel1} & {t for _, t in rel2}         # close to both sides: no need to align
+    found = []
     for other, rel in ((pair[1], rel1), (pair[0], rel2)):
-        best = 0.0
-        for _, t in rel:
-            best = max(best, resemblance(other, seqs[t]))
-            if best >= CROSS_ID:
+        fit = sum(t in both for _, t in rel)
+        parents = []
+        for ident, t in rel:
+            if 2 * fit >= len(rel):
                 return None
-        cross.append(best)
-    return {'its1_parent': rel1[0][1], 'its1_identity': rel1[0][0], 'its1_parent_to_its2_side': round(cross[0], 3),
-            'its2_parent': rel2[0][1], 'its2_identity': rel2[0][0], 'its2_parent_to_its1_side': round(cross[1], 3)}
+            if t in both:
+                continue
+            r = resemblance(other, seqs[t])
+            if r >= CROSS_ID:
+                fit += 1
+            else:
+                parents.append((r, ident, t))
+        if 2 * fit >= len(rel):
+            return None
+        found.append((parents[0][2], parents[0][1], round(max(r for r, _, _ in parents), 3)))
+    return dict(zip(('its1_parent', 'its1_identity', 'its1_parent_to_its2_side',
+                     'its2_parent', 'its2_identity', 'its2_parent_to_its1_side'), found[0] + found[1]))
 
 
 def _relatives(queries, db, tmp, threads):

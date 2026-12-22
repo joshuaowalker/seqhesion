@@ -317,10 +317,13 @@ around the merges they caused did not undo them. pyitsx's chimera flag is theref
 checks of \seqhesion{}'s own on the extracted ITS, before clustering. A tip is dropped as chimeric
 if it holds two copies of the conserved 5.8S core (27 bp, at most 4 mismatches, more than 50 bp
 apart), or if its ITS1 side and its ITS2 side each have close relatives among the tips ($\ge$ 97\%
-identity over 90\% of the side) while no close relative of either side resembles the other side
-($<$ 80\%). The second check is deliberately narrow: identity here only asks whether a read is one
+identity over 90\% of the side) and, for either side, most of those relatives do not resemble the
+other side ($<$ 80\%). The second check is deliberately narrow: identity here only asks whether a read is one
 molecule, and never groups tips. In release 20261218.02f the three checks dropped 1,881 of 340,786
-inputs. In a lab check against curators' per-specimen labels, fine groups whose second order held
+inputs. Up to release 20261222.01f a single relative that fitted both sides cleared a read, so a chimera
+read more than once cleared itself. Asking for a majority finds 27 more chimeric tips among the same
+224,795, all with parents in different families or orders, and applies from the next build on.
+In a lab check against curators' per-specimen labels, fine groups whose second order held
 at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
 
 Full-ITS extracts are exactly dereplicated. Each distinct extract is a \emph{tip}, with an
