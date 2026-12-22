@@ -18,6 +18,7 @@
   seqhesion corpus-trees CORPUS_DIR [--chunk I --of N]
   seqhesion corpus-layer CORPUS_DIR
   seqhesion corpus-verify CORPUS_DIR --round R     then corpus-trees --round R, corpus-layer; repeat
+  seqhesion s58-lookup   OUT_DIR CORPUS_DIR              report corpus groups whose nearest 5.8S is elsewhere
   seqhesion place-plan   INTAKE_DIR PLACE_DIR REGION_DIR ...   ITS2-only placement: the shard jobs
   seqhesion place-shards PLACE_DIR REGIONS_ROOT [--chunk I --of N]   run them (e.g. an AWS array)
   seqhesion release      OUT_DIR|auto [--releases DIR] --input INPUT_DIR --intake INTAKE_DIR
@@ -225,6 +226,13 @@ def cmd_corpus_layer(a):
     corpus.layer(a.out, a.procs, log=_log)
 
 
+def cmd_s58_lookup(a):
+    """Sides of corpus joins whose nearest 5.8S lies outside the group they were put in: a report
+    (OUT_DIR/s58.tsv) on a finished corpus layer. It changes nothing."""
+    from . import s58
+    s58.run(a.out, a.corpus, a.intake, a.procs, log=_log)
+
+
 def cmd_release(a):
     from . import export, regions
     if a.out == 'auto':
@@ -357,6 +365,8 @@ def main(argv=None):
     p.add_argument('--round', type=int, required=True)
     p.add_argument('--intake', help="the intake dir, when the plan does not record it (plans before 2026-10-16)")
     add('corpus-layer', cmd_corpus_layer, 'out')
+    p = add('s58-lookup', cmd_s58_lookup, 'out', 'corpus')
+    p.add_argument('--intake', help='the intake dir, when it is not where the plan recorded it')
     p = add('place-plan', cmd_place_plan, 'intake', 'out')
     p.add_argument('regions', nargs='+', help="the region dirs the release will build (the release's specs)")
     p.add_argument('--min-id', type=float, default=86.0, help="as the release's --min-id")

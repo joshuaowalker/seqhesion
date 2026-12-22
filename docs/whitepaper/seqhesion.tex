@@ -1020,6 +1020,21 @@ Repeat in the other plan & 46\% & 62\% & 76\% & 88\% & 99\% & 92\% \\
 \end{tabular}
 \end{table}
 
+\paragraph{The 5.8S as a second opinion.}
+The conserved 5.8S (about 158 bases) might be expected to confirm deep joins. It cannot do so by distance.
+Its rate differs too much between lineages: the commonest 5.8S of \emph{Cortinarius} and \emph{Agaricus}, of
+different families, differ by 1 base, those of \emph{Suillus} and \emph{Boletus}, of one order, by 10. As a measure
+of whether the two sides of a corpus join belong to different orders it reaches an AUC of 0.59--0.70, and a
+tree of the 3,043 types found has 14\% of its branches supported at 0.9 or more. The SSU and LSU ends that intake trims (median
+44 and 37 bases) add nothing. What the 5.8S does well is point to its nearest match: among the other units
+that is one of the same class in 97\% of cases and of the same order in 91\%, by curators' names, which serve only as a
+yardstick here. \texttt{seqhesion s58-lookup} therefore asks, for each side of each corpus join that is at most half of
+its group, whether its nearest 5.8S lies in the rest of the group or at least 4 edits nearer outside it. Sides moved on purpose to a random
+group are reported in 85--91\% of trials, to another order of the same class in 66--87\%, but to the most
+similar other group in only 18--28\%. In release 20261222.01f it reports 83 of 10,202 sides at level 0.75. These are
+leads, not errors: an unusual 5.8S also causes one, and as every shard tree includes the 5.8S, its evidence is not
+independent. No report is no confirmation of a join between relatives.
+
 \subsection{Placement of ITS2-only sequences}\label{sec:res-placement}
 
 In a leave-one-out test on 100 tips of an 8,271-tip component, we cut each tip's ITS2 from its own
