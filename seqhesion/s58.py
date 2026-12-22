@@ -17,6 +17,12 @@ A row is a lead, not a verdict. An unusual 5.8S (a fast lineage, a damaged copy)
 5.8S is part of every shard tree, so it is not independent evidence. No row says little about a join between
 relatives, which the 5.8S cannot tell apart. Sides moved on purpose to another group of release 20261222.01f were
 reported in 85-91% of trials for a random group and 18-28% for the most similar one; where they are, 0-2% are.
+
+With a second plan (another draw of the corpus trees over the same units, built the same way) each row also says whether that plan
+repeats the join: the share of unit pairs across it, side by rest, that are in one group there at the same level.
+A lead whose join does not repeat deserves the first look. It is still not a verdict: joins near a level often
+fail to repeat for that reason alone, so read it with the join's height, and against the share for the sides that
+were not reported (summary.json).
 """
 import collections
 import csv
@@ -30,9 +36,10 @@ from .fasta import read_fasta
 
 NEARER = 4
 FAR = 25                                   # edits beyond this count as FAR + 1
-METHOD = 's58 v1 (2026-12-21)'
+REPEATS = 0.5                              # a join repeats in the second plan when this share of its pairs does
+METHOD = 's58 v2 (2026-12-22)'
 COLUMNS = ('level', 'nearer', 'inside', 'outside', 'units', 'tips', 'group_units', 'component', 'tip', 'nearest_inside',
-           'nearest_outside')
+           'nearest_outside', 'height', 'repeats')
 
 
 def unit_s58(units, intake_dir):
@@ -83,14 +90,14 @@ def distances(types, procs=8):
 
 
 def sides(linkage, n, level):
-    """The units under each side of every join at height <= level."""
+    """(units, height) for each side of every join at height <= level."""
     under = {}
     for r, (a, b, h, *_) in enumerate(linkage):
         if h is None or h > level:
             continue
         a, b = (under.get(int(x), [int(x)]) for x in (a, b))
-        yield a
-        yield b
+        yield a, h
+        yield b, h
         under[n + r] = a + b
 
 
@@ -101,9 +108,15 @@ def nearest(E, of, units, others):
     return D[np.arange(len(units)), k], others[k]
 
 
-def check(E, of, linkage, unit_group, level, nearer=NEARER):
-    """(rows, sides tested) at one corpus level. of: 5.8S type per unit, -1 for none; unit_group: the level's
-    group per unit, -1 for a unit alone."""
+def repeats(X, rest, group):
+    """The share of pairs, one unit of X and one of `rest`, that `group` (per unit, -1 for a unit alone) puts together."""
+    a, b = (collections.Counter(int(g) for g in group[x] if g >= 0) for x in (X, rest))
+    return sum(n * b[g] for g, n in a.items()) / (len(X) * len(rest))
+
+
+def check(E, of, linkage, unit_group, level, nearer=NEARER, second=None):
+    """(rows, sides tested, sides whose join repeats) at one corpus level. of: 5.8S type per unit, -1 for none;
+    unit_group: the level's group per unit, -1 for a unit alone; second: the same from a second plan, or None."""
     n = len(of)
     group = np.asarray(unit_group)
     known = np.flatnonzero(of >= 0)
@@ -113,8 +126,9 @@ def check(E, of, linkage, unit_group, level, nearer=NEARER):
         others = known[group[known] != g]
         if len(others):
             out_d[G], out_u[G] = nearest(E, of, G, others)
-    rows, tested = [], 0
-    for side in sides(linkage, n, level):
+    second = None if second is None else np.asarray(second)
+    rows, tested, again = [], 0, 0
+    for side, height in sides(linkage, n, level):
         X = np.array(sorted(u for u in side if of[u] >= 0), int)
         if not len(X):
             continue
@@ -123,23 +137,38 @@ def check(E, of, linkage, unit_group, level, nearer=NEARER):
             continue
         rest = np.setdiff1d(G, X)
         tested += 1
+        share = '' if second is None else repeats(X, rest, second)
+        again += share != '' and share >= REPEATS
         d, u = nearest(E, of, X, rest)
         gap = d - out_d[X]
         if np.median(gap) >= nearer:
             k = int(np.argmax(gap))
             rows.append({'level': level, 'nearer': float(np.median(gap)), 'inside': float(np.median(d)),
                          'outside': float(np.median(out_d[X])), 'side': side, 'group_units': int((group == group[X[0]]).sum()),
-                         'unit': int(X[k]), 'in_unit': int(u[k]), 'out_unit': int(out_u[X[k]])})
-    return rows, tested
+                         'unit': int(X[k]), 'in_unit': int(u[k]), 'out_unit': int(out_u[X[k]]),
+                         'height': float(height), 'repeats': share})
+    return rows, tested, again
 
 
-def run(out, corpus_dir, intake_dir=None, procs=8, log=print):
+def second_groups(second_dir, units, levels):
+    """{level: group per unit} of a second plan, which must have the same units and levels."""
+    u, layer = (json.load(open(Path(second_dir) / f)) for f in ('units.json', 'layer.json'))
+    if any(x['unit_of_tip'] != units['unit_of_tip'] for x in (u, layer)) or u['tips'] != units['tips']:
+        raise SystemExit(f'{second_dir}: not a second plan over the same units')
+    groups = {x['level']: x['unit_group'] for x in layer['levels']}
+    if set(levels) - set(groups):
+        raise SystemExit(f'{second_dir}: no level {sorted(set(levels) - set(groups))}')
+    return groups
+
+
+def run(out, corpus_dir, intake_dir=None, procs=8, log=print, second_dir=None):
     """Check every level of CORPUS_DIR/layer.json; write OUT/s58.tsv (a side once, at the coarsest level that
-    reports it) and OUT/summary.json. Returns the rows."""
+    reports it) and OUT/summary.json. second_dir: a second plan, to say which joins repeat. Returns the rows."""
     corpus_dir, out = Path(corpus_dir), Path(out)
     units, layer = (json.load(open(corpus_dir / f)) for f in ('units.json', 'layer.json'))
     if units['unit_of_tip'] != layer['unit_of_tip']:
         raise SystemExit(f'{corpus_dir}: layer.json was not built from this units.json')
+    second = second_groups(second_dir, units, [x['level'] for x in layer['levels']]) if second_dir else {}
     intake_dir = intake_dir or json.load(open(corpus_dir / 'manifest.json')).get('corpus', {}).get('intake')
     if not intake_dir:
         raise SystemExit('the plan does not record its intake: pass --intake')
@@ -155,15 +184,20 @@ def run(out, corpus_dir, intake_dir=None, procs=8, log=print):
         component.setdefault(u, c)
     rows, seen, counts = [], set(), {}
     for lv in sorted(layer['levels'], key=lambda x: -x['level']):
-        got, tested = check(E, of, layer['linkage'], lv['unit_group'], lv['level'])
+        got, tested, again = check(E, of, layer['linkage'], lv['unit_group'], lv['level'], second=second.get(lv['level']))
         counts[str(lv['level'])] = {'sides': tested, 'reported': len(got)}
         log(f"level {lv['level']}: {tested} sides of joins, {len(got)} with a nearer 5.8S outside their group")
+        if second:
+            mine = sum(r['repeats'] >= REPEATS for r in got)
+            counts[str(lv['level'])] |= {'reported_repeat': mine, 'others_repeat': again - mine}
+            log(f"  the second plan repeats {mine} of those {len(got)} joins, and {again - mine} of the other {tested - len(got)}")
         for r in got:
             key = tuple(sorted(r.pop('side')))
             if key in seen:
                 continue
             seen.add(key)
             u, i, o = (r.pop(k) for k in ('unit', 'in_unit', 'out_unit'))
+            r['height'], r['repeats'] = round(r['height'], 4), r['repeats'] if r['repeats'] == '' else round(r['repeats'], 3)
             rows.append({**r, 'units': len(key), 'tips': int(size[list(key)].sum()), 'component': component[u], 'tip': found[u][1],
                          'nearest_inside': found[i][1], 'nearest_outside': found[o][1]})
     rows.sort(key=lambda r: (-r['level'], -r['nearer'], -r['tips'], r['tip']))
@@ -173,7 +207,7 @@ def run(out, corpus_dir, intake_dir=None, procs=8, log=print):
         w.writeheader()
         w.writerows({**r, **{k: f'{r[k]:g}' for k in ('nearer', 'inside', 'outside')}} for r in rows)
     (out / 's58.tsv.tmp').replace(out / 's58.tsv')
-    json.dump({'method': METHOD, 'settings': {'nearer': NEARER, 'far': FAR}, 'units': len(of), 'units_without_58s': int((of < 0).sum()),
+    json.dump({'method': METHOD, 'settings': {'nearer': NEARER, 'far': FAR, 'repeats': REPEATS}, 'units': len(of), 'units_without_58s': int((of < 0).sum()),
                'types': len(types), 'levels': counts, 'rows': len(rows)}, open(out / 'summary.json', 'w'), indent=1)
     log(f"{len(rows)} rows -> {out / 's58.tsv'}")
     return rows

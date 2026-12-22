@@ -103,8 +103,10 @@ relationships.
    `seqhesion s58-lookup` asks one more question of the finished corpus groups: is the nearest 5.8S
    of each part of a group inside that group, or elsewhere? The 5.8S is too short for a tree and
    its rate too uneven for a small distance to confirm a join, but a nearest match far away is a
-   lead worth looking at. It finds gross misplacement, not confusion between close relatives. It is
-   a report only: it changes no group.
+   lead worth looking at. It finds gross misplacement, not confusion between close relatives. Given
+   a second corpus plan over the same units (`corpus-plan --seed 1`, built the same way), it also says
+   which of those joins the second plan repeats; look first at the ones it does not. It is a report
+   only: it changes no group.
 10. **ITS2-only placement.** Sequences with only an ITS2 never shape the hierarchy; they are
     placed on it afterwards. A query's closest tip by ITS2 identity picks the shards (identity
     only samples); the query's ITS2 is added to those shards' alignments as a fragment, each tree
@@ -164,6 +166,7 @@ From a FASTA to a release (every command takes `--procs N`):
     seqhesion corpus-verify CORPUS --round R && seqhesion corpus-trees CORPUS --round R && seqhesion corpus-layer CORPUS
 
     # optional: report parts of corpus groups whose nearest 5.8S is in another group (writes LOOKUP/s58.tsv)
+    # (with a second plan from corpus-plan --seed 1, add --second CORPUS2 to see which of those joins repeat)
     seqhesion s58-lookup LOOKUP CORPUS
 
     # ITS2-only placement (place-shards --chunk I --of N splits it over machines)

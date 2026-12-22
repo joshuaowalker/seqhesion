@@ -31,15 +31,15 @@ UNITS = [P, edit(P, 3), P, edit(P, 7), Q, edit(Q, 3), Q, edit(Q, 150), Q]
 def run_check(units, joins=JOINS, group=GROUP, level=0.75):
     types = sorted({u for u in units if u})
     of = np.array([types.index(u) if u else -1 for u in units])
-    return s58.check(s58.distances(types, 2), of, joins, group, level)
+    return s58.check(s58.distances(types, 2), of, joins, group, level)[:2]
 
 
 def test_units_moved_together_are_reported_as_one_side():
     rows, tested = run_check(UNITS)
     assert [(sorted(r['side']), r['nearer'], r['outside']) for r in rows] == [([4, 5], 9.5, 0.5)]
     assert rows[0]['group_units'] == 6 and rows[0]['in_unit'] < 4 and rows[0]['out_unit'] >= 6
-    # of the first group: 0, 1, {0,1}, 2, 3, 4, 5 and {4,5}, not {0,1,2} nor {0,1,2,3} against the rest; of the second: 6, 7, 8
-    assert tested == 8 + 1 + 3
+    # of the first group: 0, 1, {0,1}, 2, {0,1,2} (just half), 3, 4, 5 and {4,5}, not {0,1,2,3}; of the second: 6, 7, 8, not {6,7}
+    assert tested == 9 + 3
 
 
 def test_a_side_in_its_place_is_not_reported():
@@ -107,6 +107,39 @@ def test_run_reports_a_side_once_and_touches_nothing(tmp_path):
     table = list(csv.DictReader(open(tmp_path / 'out' / 's58.tsv'), delimiter='\t'))
     assert len(table) == 1 and tuple(table[0]) == s58.COLUMNS and table[0]['nearer'] == '9.5'
     assert json.load(open(tmp_path / 'out' / 'summary.json'))['levels']['0.6']['reported'] == 1
+
+
+def test_repeats_is_the_share_of_pairs_kept_together():
+    group = np.array([0, 0, 1, 0, 1, -1, -1])
+    assert s58.repeats([0, 1], [2, 3], group) == 0.5              # 0-3 and 1-3 of four pairs
+    assert s58.repeats([0], [1, 3], group) == 1 and s58.repeats([5], [6], group) == 0          # two units alone are not together
+
+
+@pytest.mark.parametrize('theirs, share, others', [(GROUP, 1, 11), ([0] * 4 + [1] * 5, 0, 8), ([0, 0, 2, 2, 0, 0, 1, 1, 1], .5, 9)])
+def test_a_second_plan_says_which_joins_repeat(tmp_path, theirs, share, others):
+    corpus(tmp_path / 'a')
+    corpus(tmp_path / 'b')
+    layer = json.load(open(tmp_path / 'b' / 'layer.json'))
+    json.dump(layer | {'levels': [{'level': lv, 'unit_group': theirs} for lv in (0.6, 0.75)]}, open(tmp_path / 'b' / 'layer.json', 'w'))
+    alone, = s58.run(tmp_path / 'one', tmp_path / 'a', procs=2, log=lambda *_: None)
+    r, = s58.run(tmp_path / 'two', tmp_path / 'a', procs=2, log=lambda *_: None, second_dir=tmp_path / 'b')
+    assert r['repeats'] == share and r['height'] == 0.6
+    assert alone['repeats'] == '' and {**alone, 'repeats': share} == r             # it adds a column and changes no row
+    level = json.load(open(tmp_path / 'two' / 'summary.json'))['levels']['0.75']
+    assert (level['sides'], level['reported'], level['reported_repeat'], level['others_repeat']) == (12, 1, int(share >= .5), others)
+    assert 'others_repeat' not in json.load(open(tmp_path / 'one' / 'summary.json'))['levels']['0.75']
+
+
+def test_a_second_plan_must_have_the_same_units_and_levels(tmp_path):
+    corpus(tmp_path / 'a')
+    corpus(tmp_path / 'b')
+    layer, units = (json.load(open(tmp_path / 'b' / f)) for f in ('layer.json', 'units.json'))
+    json.dump(layer | {'levels': layer['levels'][:1]}, open(tmp_path / 'b' / 'layer.json', 'w'))
+    with pytest.raises(SystemExit, match='no level'):
+        s58.run(tmp_path / 'out', tmp_path / 'a', log=lambda *_: None, second_dir=tmp_path / 'b')
+    json.dump(units | {'tips': units['tips'][::-1]}, open(tmp_path / 'b' / 'units.json', 'w'))
+    with pytest.raises(SystemExit, match='not a second plan'):
+        s58.run(tmp_path / 'out', tmp_path / 'a', log=lambda *_: None, second_dir=tmp_path / 'b')
 
 
 def test_a_unit_speaks_with_the_58s_most_of_its_inputs_have(tmp_path):
