@@ -10,6 +10,7 @@
   seqhesion prepare      REGION_DIR/covers
   seqhesion hierarchy    REGION_DIR --out HIERARCHY.json
   seqhesion stem-nodes   REGION_DIR --hierarchy H.json --out H2.json   (stem nodes for an older hierarchy)
+  seqhesion bridges      OUT_DIR REGION_DIR ...          report tips that alone hold unrelated groups together
   seqhesion sparse-plan  INTAKE_DIR REGION_DIR ...       coarse layer (levels 0.125 ...)
   seqhesion sparse-build REGION_DIR
   seqhesion sparse-spread REGION_DIR                 add coarse groups' spread to an older layer
@@ -139,6 +140,13 @@ def cmd_stem_nodes(a):
     json.dump(h, open(tmp, 'w'), separators=(',', ':'))
     tmp.replace(a.out)
     _log(f'wrote {a.out}')
+
+
+def cmd_bridges(a):
+    """Tips that alone hold two unrelated crowds together, such as a chimera the intake missed: a report
+    (OUT_DIR/bridges.tsv) on built regions. It changes nothing."""
+    from . import bridges
+    bridges.run(a.out, a.regions, a.covers, a.procs, log=_log)
 
 
 def cmd_sparse_plan(a):
@@ -320,6 +328,9 @@ def main(argv=None):
     p.add_argument('--hierarchy', default='hierarchy.json')
     p.add_argument('--covers', default='covers')
     p.add_argument('--out', required=True)
+    p = add('bridges', cmd_bridges, 'out')
+    p.add_argument('regions', nargs='+', help='region dirs, built')
+    p.add_argument('--covers', default='covers')
     p = add('sparse-plan', cmd_sparse_plan, 'intake')
     p.add_argument('regions', nargs='+')
     p.add_argument('--hierarchy', default='hierarchy.json', help="the fine hierarchy's file name in each region dir")

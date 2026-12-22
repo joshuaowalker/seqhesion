@@ -526,16 +526,26 @@ def tree_scales(K, V, T, widths, prior=1.0, tol=1e-6, max_iter=500):
     return np.exp(s)
 
 
+def _each_tree(jobs, index, value, procs):
+    """Every tree's `joins`, in no particular order; in this process when procs is 1, so that a pool worker
+    can call it."""
+    if procs == 1:
+        _init(index, value)
+        yield from map(_joins, jobs)
+        return
+    with Pool(procs, initializer=_init, initargs=(index, value)) as pool:
+        yield from pool.imap_unordered(_joins, jobs, chunksize=16)
+
+
 def consensus_levels(lines, widths, index, procs, value='identical'):
     """(keys, median join level, shards holding the pair, (K, V) every shard's value) over one
     cover's prepared shard trees (`shardtrees.read`). `widths` (trimmed alignment columns) set
     the resolution floor for the 'identical' join."""
     assert value in JOIN_VALUES
     K, V = [], []
-    with Pool(procs, initializer=_init, initargs=(index, value)) as pool:
-        for k, v in pool.imap_unordered(_joins, list(zip(lines, widths)), chunksize=16):
-            K.append(k)
-            V.append(v)
+    for k, v in _each_tree(list(zip(lines, widths)), index, value, procs):
+        K.append(k)
+        V.append(v)
     K, V = np.concatenate(K), np.concatenate(V)
     order = np.lexsort((V, K))
     K, V = K[order], V[order]

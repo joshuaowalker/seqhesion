@@ -326,6 +326,16 @@ read more than once cleared itself. Asking for a majority finds 27 more chimeric
 In a lab check against curators' per-specimen labels, fine groups whose second order held
 at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
 
+A chimera that passes the intake can still be recognised afterwards, by the place it takes in the
+hierarchy. Its two parent clades are hardly ever in one shard, and average linkage counts observed pairs
+only, so nothing speaks against the join. \texttt{seqhesion bridges} therefore takes each tip out in turn
+and asks whether its near neighbours fall into separate crowds. Each suspect is settled by one more tree
+that holds both crowds but not the suspect: shards that keep it in are pulled together by it again. In
+release 20261201.01f the check names 23 of 220,211 tips, 20 of them among the 89 joined reads, and leaving
+those 23 out undoes 54 of the 56 wrong merges we had identified; the other three are ordinary sequences just
+over the cutoff. It names none in release 20261222.01f. The settings were chosen on the first of these
+releases, so its figures are not an independent validation. The check reports; it removes nothing.
+
 Full-ITS extracts are exactly dereplicated. Each distinct extract is a \emph{tip}, with an
 id derived from a hash of its sequence. Nothing is corrected: homopolymer errors, ambiguity codes
 and intragenomic variants are kept and their effects reported downstream.

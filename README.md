@@ -79,6 +79,12 @@ relationships.
    A clade can also live wholly between two levels. Every node of the hierarchy below 0.1 that is
    a group at no level, but whose stem (its parent's height minus its own) is at least 0.001, is
    reported too, as a *stem node* with the same cohesion, pull and margin.
+
+   A chimera that got past the intake can hold two unrelated groups together at these levels, since
+   the groups themselves may never have shared a tree. `seqhesion bridges` looks for the mark that
+   leaves: a sequence whose near neighbours fall into separate crowds without it. It settles each
+   suspect with a tree that holds both crowds but not the suspect, and reports the ones whose crowds
+   lie far apart. It is a report only: it changes no group.
 8. **Coarse layer** (levels 0.125 … 0.3). Local shards rarely hold two distant sequences, so the
    groups at 0.1 (and lone tips) become *units*. Stratified sparse shards then sample them: one
    random member from each of 150 random units, plus an outgroup from outside the component,
@@ -136,6 +142,9 @@ From a FASTA to a release (every command takes `--procs N`):
     for r in $(cat REGIONS/large.txt REGIONS/small.txt); do
         seqhesion build $r --out $r/hierarchy.json
     done
+
+    # optional: report sequences that alone hold unrelated groups together (writes BRIDGES/bridges.tsv)
+    seqhesion bridges BRIDGES $(cat REGIONS/large.txt REGIONS/small.txt)
 
     # the coarse layer of every component
     seqhesion sparse-plan INTAKE $(cat REGIONS/large.txt REGIONS/small.txt)
