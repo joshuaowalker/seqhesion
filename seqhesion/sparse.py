@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 
 from . import cover, shardtrees
-from .coassoc import consensus_levels, hierarchy as linkage, pooled, tree_scales, tree_votes, votes_at
+from .coassoc import consensus_levels, guarded_average_linkage, hierarchy as linkage, pooled, tree_scales, tree_votes, votes_at
 from .fasta import read_fasta, write_fasta
 from .hierarchy import cut, group_pull, rnd
 
@@ -224,27 +224,28 @@ def unit_pairs(lines, widths, tips, unit, join='identical', procs=8, rescale=Fal
     return UK[order], UV[order], scales
 
 
+def unit_pair_medians(UK, UV):
+    """(unit-pair keys, median join level, votes) from `unit_pairs`' sorted votes."""
+    starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]]) if len(UK) else np.array([], np.int64)
+    counts = np.diff(np.r_[starts, len(UK)])
+    return UK[starts], (UV[starts + (counts - 1) // 2] + UV[starts + counts // 2]) / 2, counts
+
+
 def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print, levels=COARSE_LEVELS, min_votes=0,
                 rescale=False):
     """The layer over units from prepared shard trees: unit-pair medians of every vote on a tip
-    pair spanning two units, average linkage over observed unit pairs, cut at `levels`. A unit pair
-    on fewer than `min_votes` votes counts as unobserved (the corpus layer's backstop against joins
-    resting on one or two trees). Each merge records the votes on the observed cross pairs behind
+    pair spanning two units, average linkage over observed unit pairs, cut at `levels`. With min_votes, a
+    unit pair on fewer votes can raise a join but not make or lower one (the corpus layer:
+    coassoc.guarded_average_linkage). Each merge records the votes on the observed cross pairs behind
     it (`votes`). rescale: put every tree's votes on one distance scale first (`unit_pairs`)."""
     U = int(unit.max()) + 1
     UK, UV, scales = unit_pairs(lines, widths, tips, unit, join, procs, rescale)
-    starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]]) if len(UK) else np.array([], np.int64)
-    counts = np.diff(np.r_[starts, len(UK)])
-    dropped = 0
-    if min_votes > 1:                               # thin pairs count as unobserved, in every measure
-        thin = np.repeat(counts < min_votes, counts)
-        dropped = int((counts < min_votes).sum())
-        UK, UV = UK[~thin], UV[~thin]
-        starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]]) if len(UK) else np.array([], np.int64)
-        counts = np.diff(np.r_[starts, len(UK)])
-    ukeys = UK[starts]
-    umed = (UV[starts + (counts - 1) // 2] + UV[starts + counts // 2]) / 2
-    Z, observed, possible, mvotes = linkage(ukeys, umed, U, counts)
+    ukeys, umed, counts = unit_pair_medians(UK, UV)
+    if min_votes > 1:
+        Z, observed, possible, mvotes = guarded_average_linkage(ukeys // U, ukeys % U, umed, counts, min_votes, U)
+    else:
+        Z, observed, possible, mvotes = linkage(ukeys, umed, U, counts)
+    below = int((counts < min_votes).sum())
     out_levels = []
     for L in levels:
         cg = cut(Z, L)
@@ -265,7 +266,7 @@ def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print,
         out_levels.append({'level': L, 'unit_group': cg.tolist(), 'groups': groups, 'unit_pull': unit_pull,
                        'unit_membership': [rnd(x) for x in st['membership']], 'unit_m_votes': st['m_votes'].tolist()})
     log(f'layer: {U} units, {len(ukeys)} unit pairs observed ({len(ukeys) / max(1, U * (U - 1) // 2):.1%}'
-        + (f'; {dropped} on < {min_votes} votes left out' if min_votes > 1 else '') + '), '
+        + (f'; {below} on < {min_votes} votes, which can only raise a join' if min_votes > 1 else '') + '), '
         f'median {int(np.median(counts)) if len(counts) else 0} votes; groups of 2+ units per level '
         + ', '.join(f'{lv["level"]}: {len(lv["groups"])}' for lv in out_levels))
     if scales is not None:
@@ -273,7 +274,7 @@ def build_layer(lines, widths, tips, unit, join='identical', procs=8, log=print,
     return {'method': METHOD, 'unit_level': UNIT_LEVEL, 'units': U, 'unit_of_tip': unit.tolist(),
             'tree_scales': None if scales is None else [round(float(x), 4) for x in scales],
             'unit_pairs_observed': len(ukeys), 'unit_pairs': U * (U - 1) // 2,
-            'min_votes': min_votes, 'unit_pairs_below_min_votes': dropped,
+            'min_votes': min_votes, 'unit_pairs_below_min_votes': below,
             'linkage': [[int(r[0]), int(r[1]), None if not np.isfinite(r[2]) else float(r[2]), int(r[3])] for r in Z],
             'observed': [int(x) for x in observed], 'possible': [int(x) for x in possible],
             'votes': [int(x) for x in mvotes],

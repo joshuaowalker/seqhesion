@@ -86,11 +86,13 @@ relationships.
    above the fine ones.
 9. **Corpus levels** (0.4, 0.5, 0.75). Each component's groups at 0.3 become super-units, and a
    cover over them, chosen by representative identity, relates components across the corpus. The
-   result is one tree over every tip; corpus groups may span many components. A merge resting on
-   one or two trees is *verified*: its unit pairs go into more shards with random context, which
-   confirm or dissent; rounds repeat until no merge rests on fewer than 3 votes, and a pair still
-   on fewer than 3 counts as unobserved. Every coarse and corpus group reports the votes behind
-   its own merge and its weakest merge.
+   result is one tree over every tip; corpus groups may span many components. Shard trees keep
+   more or fewer variable columns after trimming, so each tree's distances are first put on a
+   common scale, fitted from the votes themselves. A unit pair seen by one or two trees can raise a
+   join but never make or lower one. A verdict that hinges on such pairs is *verified*: its unit
+   pairs go into more shards with random context, which confirm or dissent; rounds repeat until no
+   verdict does. Every coarse and corpus group reports the votes behind its own merge and its
+   weakest merge.
 10. **ITS2-only placement.** Sequences with only an ITS2 never shape the hierarchy; they are
     placed on it afterwards. A query's closest tip by ITS2 identity picks the shards (identity
     only samples); the query's ITS2 is added to those shards' alignments as a fragment, each tree
@@ -143,7 +145,7 @@ From a FASTA to a release (every command takes `--procs N`):
     seqhesion corpus-plan   INTAKE CORPUS $(cat REGIONS/large.txt REGIONS/small.txt)
     seqhesion corpus-trees  CORPUS
     seqhesion corpus-layer  CORPUS
-    # verification rounds R = 1, 2, ... until corpus-verify exits with status 3 (nothing thin)
+    # verification rounds R = 1, 2, ... until corpus-verify exits with status 3 (nothing contested)
     seqhesion corpus-verify CORPUS --round R && seqhesion corpus-trees CORPUS --round R && seqhesion corpus-layer CORPUS
 
     # ITS2-only placement (place-shards --chunk I --of N splits it over machines)

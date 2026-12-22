@@ -79,7 +79,13 @@ def observed_average_linkage(i, j, d, n, w=None):
     assert np.all(np.diff(heights) >= -1e-12), 'inversion'
     for k in range(1, len(rows)):
         rows[k][2] = max(rows[k][2], rows[k - 1][2])
-    # the forest: parts with no observed pair between them, joined without evidence
+    _join_forest(n, alive, sid, size, rows, observed, possible, weight)
+    out = np.array(rows, dtype=np.float64).reshape(-1, 4), np.array(observed), np.array(possible)
+    return out if w is None else (*out, np.array(weight))
+
+
+def _join_forest(n, alive, sid, size, rows, observed, possible, weight):
+    """Append the rows joining the parts no evidence connects, at height UNJOINED, largest part first."""
     roots = sorted((s for s in range(n) if alive[s]), key=lambda s: (-size[s], sid[s]))
     while len(roots) > 1:
         a, b = roots[0], roots.pop(1)
@@ -89,8 +95,71 @@ def observed_average_linkage(i, j, d, n, w=None):
         possible.append(size[a] * size[b])
         sid[a] = n + len(rows) - 1
         size[a] += size[b]
-    out = np.array(rows, dtype=np.float64).reshape(-1, 4), np.array(observed), np.array(possible)
-    return out if w is None else (*out, np.array(weight))
+
+
+def guarded_average_linkage(i, j, d, votes, min_votes, n):
+    """Average linkage in which a THIN pair (fewer than min_votes votes) can raise a join but never
+    make or lower one:
+
+      distance(A, B) = max(mean over every observed cross pair, mean over the thick ones)
+
+    and A, B are not joined on evidence without a thick pair between them. In the first mean a pair
+    weighs min(votes, min_votes) / min_votes, so a thin pair counts for the votes it has. One or two
+    trees should not join unrelated clusters; but leaving thin pairs out altogether dropped what they
+    said against a join too, and let a lone thick pair decide it (lab, 2026-12-20: 83 of 5,506 corpus
+    merges). With every pair thick this is observed_average_linkage. Returns its (Z, observed, possible,
+    votes): observed and votes count every cross pair, thin ones included. The larger of two means can
+    fall when clusters merge, so a merge is recorded no lower than the ones before it."""
+    i, j, d = np.asarray(i, np.int64), np.asarray(j, np.int64), np.asarray(d, np.float64)
+    v = np.asarray(votes, np.int64)
+    assert np.all(i < j) and (len(i) == 0 or j.max() < n)
+    assert len(np.unique(i * n + j)) == len(i), 'each pair at most once'
+
+    def height(e):
+        return max(e[0] / e[1], e[2] / e[3])
+
+    adj = [{} for _ in range(n)]
+    heap = []
+    for a, b, x, y in zip(i.tolist(), j.tolist(), d.tolist(), v.tolist()):
+        thick = y >= min_votes
+        w = 1.0 if thick else y / min_votes
+        # weighted sum and weight of all pairs; sum and number of thick pairs; pairs; votes
+        e = (x * w, w, x if thick else 0.0, int(thick), 1, y)
+        adj[a][b] = adj[b][a] = e
+        if thick:
+            heap.append((x, a, b, 1))
+    heapq.heapify(heap)
+    sid, size, alive = list(range(n)), [1] * n, [True] * n
+    rows, observed, possible, weight = [], [], [], []
+    low = 0.0
+    while heap:
+        x, a, b, c = heapq.heappop(heap)
+        if not (alive[a] and alive[b]):
+            continue
+        e = adj[a].get(b)
+        if e is None or e[4] != c:              # stale: the pair has gained evidence since
+            continue
+        keep, gone = (a, b) if len(adj[a]) >= len(adj[b]) else (b, a)
+        low = max(low, x)
+        rows.append([min(sid[a], sid[b]), max(sid[a], sid[b]), low, size[a] + size[b]])
+        observed.append(e[4])
+        possible.append(size[a] * size[b])
+        weight.append(e[5])
+        del adj[keep][gone], adj[gone][keep]
+        for y, f in adj[gone].items():
+            del adj[y][gone]
+            g = adj[keep].get(y)
+            if g is not None:
+                f = (f[0] + g[0], f[1] + g[1], f[2] + g[2], f[3] + g[3], f[4] + g[4], f[5] + g[5])
+            adj[keep][y] = adj[y][keep] = f
+            if f[3]:
+                heapq.heappush(heap, (height(f), min(keep, y), max(keep, y), f[4]))
+        adj[gone] = None
+        alive[gone] = False
+        sid[keep] = n + len(rows) - 1
+        size[keep] += size[gone]
+    _join_forest(n, alive, sid, size, rows, observed, possible, weight)
+    return np.array(rows, dtype=np.float64).reshape(-1, 4), np.array(observed), np.array(possible), np.array(weight)
 
 
 def forest_roots(Z):

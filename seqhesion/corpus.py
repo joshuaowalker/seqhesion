@@ -25,25 +25,25 @@ Cortinariaceae, two independent draws agreed at 0.3-0.75 (ARI 0.90-0.98) and not
 families (display only) came out as single nodes (best-node F1 0.96-0.97 vs 0.82 apart). So
 LEVELS stop at 0.75. A navigation aid, not a phylogeny. Labels play no part.
 
-  verify       (2026-10-16) a unit pair seen by one or two trees can decide a merge (mm-to-ref's
-               cross-order groups: the bridge between two solid clades was a single-vote pair; the
-               cover samples units by identity, which at this distance barely ranks relatives).
-               Each round, every merge at <= max(LEVELS) resting on fewer than VERIFY_BELOW votes
-               (counted with every pair) gets its cross unit pairs, the observed ones and then up to
-               VERIFY_PAIRS in all, into VERIFY_REPEAT more shards each, packed with random corpus
-               units as context: independent trees that confirm the join or dissent from it. Only
-               the target pairs' units vote; the random units are context, in the tree but pruned
-               before co-association (when they voted, their incidental single-vote pairs became
-               the next rounds' thin merges: 29 of the 30 left after 8 rounds, lab 2026-10-16).
-               Lab (2026-10-16, 436 units around three such cases): three rounds of 8 shards removed
-               13 of 13 thin merges and the three cross-order joins, and changed nothing else (ARI
-               0.94-1.00); stratified random shards removed them too but shifted the levels' scale.
-  min votes    the layer counts a unit pair as observed only with MIN_VOTES or more votes: anything
-               still thin after verifying stays unjoined rather than joined by one tree
+  thin pairs   a unit pair seen by one or two trees must not decide a join (mm-to-ref's cross-order
+               groups, 2026-10-16: the bridge between two solid clades was a single-vote pair; the cover
+               samples units by identity, which at this distance barely ranks relatives). Under
+               MIN_VOTES votes a pair can raise a join, never make or lower one
+               (coassoc.guarded_average_linkage). Until 2026-12-21 such pairs were left out altogether,
+               which also dropped what they said AGAINST a join
+  verify       each round, every verdict of the released linkage that hinges on thin pairs is given more
+               trees: two groups at a level that would join there, or not, depending on whether thin
+               pairs count (`contested`). Their cross unit pairs, those on fewest votes first (VERIFY_PAIRS
+               per verdict, more while a shard has room), go into VERIFY_REPEAT more shards each, packed with random corpus units as
+               context: independent trees that confirm the join or dissent from it. Only the target
+               pairs' units vote; the random units are in the tree but pruned before co-association (when
+               they voted, their incidental single-vote pairs became the next rounds' thin merges: 29 of
+               the 30 left after 8 rounds, lab 2026-10-16). Stratified random shards also removed thin
+               joins but shifted the levels' scale. What is still contested at the end stays apart
 
 Steps: plan (needs the corpus: run where the intake is), trees (chunked: --chunk I --of N, e.g. on
 AWS), layer (prepares the trees and builds the layer); then verify rounds (verify --round R, trees
---round R) until verify finds no thin merge (exit status 3) or VERIFY_ROUNDS are done; then layer.
+--round R; layer) until verify finds nothing contested (exit status 3) or VERIFY_ROUNDS are done.
 """
 import collections
 import json
@@ -64,20 +64,19 @@ SIZE = 150
 COVERS = 2
 DEPTH = 6
 CONTEXT = 20
-MIN_VOTES = 3                 # a unit pair on fewer votes counts as unobserved
-VERIFY_BELOW = 3              # a merge on fewer votes is verified
+MIN_VOTES = 3                 # a unit pair on fewer votes can raise a join, not make or lower one
 VERIFY_REPEAT = 8             # more shards per verified unit pair
-VERIFY_PAIRS = 4              # cross unit pairs verified per thin merge (observed ones first)
+VERIFY_PAIRS = 4              # cross unit pairs verified per contested verdict (fewest votes first), at least
 VERIFY_FILL = 20              # random corpus units per verification shard, as context (pruned: no votes)
 VERIFY_CONTEXT = 10           # random rooting units per verification shard (pruned)
-VERIFY_ROUNDS = 6             # at most; stop earlier when nothing is thin
+VERIFY_ROUNDS = 6             # at most; stop earlier when nothing is contested
 METHOD = ('corpus layer: super-units = each component\'s groups (and lone tips) at 0.3; a cover over units by '
           'representative identity (2 covers, depth 6, 150 units per shard, one random member each, the seed\'s next 20 '
           'units as rooting context); every tree\'s join levels divided by its distance scale (coassoc.tree_scales); '
           'unit-pair median join level, average linkage over observed unit pairs; '
-          'verification rounds: every merge <= 0.75 on < 3 votes gets its cross unit pairs into 8 more shards, with random '
-          'units as non-voting context (repeated until nothing is thin); unit pairs on < 3 votes count as '
-          'unobserved; v3 (2026-12-21)')
+          f'a unit pair on < {MIN_VOTES} votes can raise a join but not make or lower one; verification rounds: every '
+          'verdict that hinges on such pairs gets cross unit pairs into 8 more shards, with random units as '
+          'non-voting context (repeated until none does); v3 (2026-12-21)')
 
 
 def super_units(region_dirs, hierarchy_name, log=print):
@@ -215,63 +214,95 @@ def layer(out, procs=8, log=print):
     return lay
 
 
-def thin_merges(out, procs=8, below=VERIFY_BELOW):
-    """The merges at <= max(LEVELS) whose observed cross unit pairs hold fewer than `below` votes in
-    all, every pair counted (no minimum): [(units A, units B, observed cross pairs)], plus the
-    observed pairs as a sorted key array and U."""
-    out = Path(out)
-    u = json.load(open(out / 'units.json'))
-    unit = np.array(u['unit_of_tip'])
-    U = int(unit.max()) + 1
-    _, lines, widths = shardtrees.read(out, 0)
-    UK, UV, _ = sparse.unit_pairs(lines, widths, u['tips'], unit, procs=procs, rescale=True)
-    starts = np.flatnonzero(np.r_[True, UK[1:] != UK[:-1]])
-    counts = np.diff(np.r_[starts, len(UK)])
-    ukeys = UK[starts]
-    umed = (UV[starts + (counts - 1) // 2] + UV[starts + counts // 2]) / 2
-    Z, _, _, votes = sparse.linkage(ukeys, umed, U, counts)
-    members = {i: [i] for i in range(U)}
-    thin = []
-    for r, (a, b, h, _) in enumerate(Z):
-        A, B = members.pop(int(a)), members.pop(int(b))
-        members[U + r] = A + B
-        if np.isfinite(h) and h <= max(LEVELS) and votes[r] < below:
-            x, y = np.meshgrid(A, B, indexing='ij')
-            keys = (np.minimum(x, y) * U + np.maximum(x, y)).ravel() if len(A) * len(B) <= 10 ** 6 else None
-            obs = [] if keys is None else keys[np.isin(keys, ukeys)].tolist()
-            thin.append((A, B, obs))
-    return thin, ukeys, U
+def contested(levels, ukeys, umed, counts, U, min_votes=MIN_VOTES):
+    """The verdicts of a corpus linkage that hinge on thin unit pairs: [(level, units A, units B,
+    their observed cross pairs, those on fewest votes first)], each pair of groups once, at the lowest
+    level where it is contested. levels: [(level, group per unit, -1 for a unit alone)], as in
+    layer.json. Two groups apart at a level are contested when exactly one of these is at or below it:
+      every pair     the mean over all their observed pairs, thin ones by their votes
+      thick pairs    the mean over the pairs on min_votes or more (none: not at or below)
+    Only the first: thin pairs suggest a join nothing solid supports. Only the second: thin pairs block
+    one. Groups the linkage joined satisfy both, so nothing joined is contested."""
+    a, b = ukeys // U, ukeys % U
+    thick = counts >= min_votes
+    w = np.minimum(counts, min_votes) / min_votes
+    out, seen = [], set()
+    for L, unit_group in levels:
+        g = np.asarray(unit_group)
+        g = np.where(g >= 0, g, U + np.arange(U))
+        x, y = np.minimum(g[a], g[b]), np.maximum(g[a], g[b])
+        cross = np.flatnonzero(x != y)
+        key, inv = np.unique(x[cross] * (2 * U) + y[cross], return_inverse=True)
+        n = len(key)
+        every = np.bincount(inv, (umed * w)[cross], n) / np.bincount(inv, w[cross], n)
+        nt = np.bincount(inv, thick[cross], n)
+        solid = np.where(nt > 0, np.bincount(inv, (umed * thick)[cross], n) / np.maximum(nt, 1), np.inf)
+        hit = np.flatnonzero((every <= L) != (solid <= L))
+        if not len(hit):
+            continue
+        order = np.argsort(inv, kind='stable')
+        ends = np.searchsorted(inv[order], [hit, hit + 1])
+        for k, lo, hi in zip(hit.tolist(), *ends.tolist()):
+            A = np.flatnonzero(g == key[k] // (2 * U)).tolist()
+            B = np.flatnonzero(g == key[k] % (2 * U)).tolist()
+            if (A[0], B[0], len(A), len(B)) in seen:
+                continue
+            seen.add((A[0], B[0], len(A), len(B)))
+            pairs = cross[order[lo:hi]]
+            out.append((L, A, B, ukeys[pairs[np.argsort(counts[pairs], kind='stable')]].tolist()))
+    return out
 
 
-def verify(out, round_, procs=8, log=print, below=VERIFY_BELOW, repeat=VERIFY_REPEAT, intake_dir=None):
-    """One verification round: verification shards for every thin merge, appended to the plan
-    (verify_round = round_). Returns how many were added (0: nothing is thin)."""
-    out = Path(out)
-    man = json.load(open(out / 'manifest.json'))
-    if any(s.get('verify_round') == round_ for s in man['shards'].values()):
-        raise SystemExit(f'round {round_} is already planned')
-    missing = [n for n in man['shards'] if not (out / 'trees' / f'{n}.nwk.key.json').exists()]
-    if missing:
-        raise SystemExit(f'{len(missing)} planned trees missing (e.g. {missing[:3]}): build them first')
-    shardtrees.export(out, 0, procs, log=log, rooting='scaffold')
-    thin, ukeys, U = thin_merges(out, procs, below)
-    seed = man.get('corpus', {}).get('seed', 0)
-    rng = random.Random(f'corpus:{seed}:verify:{round_}')
+def verify_targets(todo, votes, U, rng, room=SIZE - VERIFY_FILL):
+    """The unit pairs one round verifies, sorted: VERIFY_PAIRS per contested verdict, its observed cross
+    pairs on fewest votes first, then unobserved ones. While they all still fit in one shard, the
+    verdicts' other thin pairs join them in turn: the room would only hold random filler, and a verdict
+    between two large groups can hinge on hundreds of thin pairs (lab, 2026-12-21: 298, unsettled after
+    8 rounds of 4). votes: {unit pair key: votes}."""
     targets = set()
-    for A, B, obs in thin:
-        cand = sorted(obs)[:VERIFY_PAIRS]
+    for _, A, B, obs in todo:
+        cand = obs[:VERIFY_PAIRS]
         while len(cand) < min(VERIFY_PAIRS, len(A) * len(B)):
             a, b = rng.choice(A), rng.choice(B)
             k = min(a, b) * U + max(a, b)
             if k not in cand:
                 cand.append(k)
         targets |= set(cand)
-    targets = sorted(targets)
-    log(f'verify round {round_}: {len(thin)} merges at <= {max(LEVELS)} on < {below} votes; '
+    units = {x for k in targets for x in (k // U, k % U)}
+    queues = [[k for k in obs[VERIFY_PAIRS:] if votes[k] < MIN_VOTES] for *_, obs in todo]
+    for turn in range(max(map(len, queues), default=0)):
+        for q in queues:
+            if turn < len(q):
+                more = units | {q[turn] // U, q[turn] % U}
+                if len(more) <= room:
+                    targets.add(q[turn])
+                    units = more
+    return sorted(targets)
+
+
+def verify(out, round_, procs=8, log=print, repeat=VERIFY_REPEAT, intake_dir=None):
+    """One verification round: verification shards for every contested verdict of OUT/layer.json,
+    appended to the plan (verify_round = round_). Returns how many were added (0: nothing is contested)."""
+    out = Path(out)
+    man = json.load(open(out / 'manifest.json'))
+    if any(s.get('verify_round') == round_ for s in man['shards'].values()):
+        raise SystemExit(f'round {round_} is already planned')
+    lay = json.load(open(out / 'layer.json')) if (out / 'layer.json').exists() else {}
+    if len(lay.get('tree_scales') or []) != len(man['shards']):
+        raise SystemExit('layer.json is not built from every planned tree: run corpus-trees and corpus-layer first')
+    u = json.load(open(out / 'units.json'))
+    U = lay['units']
+    _, lines, widths = shardtrees.read(out, 0)
+    UK, UV, _ = sparse.unit_pairs(lines, widths, u['tips'], np.array(u['unit_of_tip']), procs=procs, rescale=True)
+    ukeys, umed, counts = sparse.unit_pair_medians(UK, UV)
+    todo = contested([(L['level'], L['unit_group']) for L in lay['levels']], ukeys, umed, counts, U)
+    seed = man.get('corpus', {}).get('seed', 0)
+    rng = random.Random(f'corpus:{seed}:verify:{round_}')
+    targets = verify_targets(todo, dict(zip(ukeys.tolist(), counts.tolist())), U, rng)
+    log(f'verify round {round_}: {len(todo)} verdicts hinge on unit pairs with < {MIN_VOTES} votes; '
         f'{len(targets)} unit pairs x {repeat} shards')
     if not targets:
         return 0
-    u = json.load(open(out / 'units.json'))
     members = collections.defaultdict(list)
     for i, x in enumerate(u['unit_of_tip']):
         members[x].append(u['tips'][i])

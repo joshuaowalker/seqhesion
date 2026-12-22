@@ -204,8 +204,8 @@ def cmd_corpus_trees(a):
 
 
 def cmd_corpus_verify(a):
-    """Corpus levels, verification round R: shards for every merge resting on too few votes, appended
-    to the plan; then corpus-trees --round R and corpus-layer. Exit status 3 when nothing is thin."""
+    """Corpus levels, verification round R: shards for every verdict that hinges on thin unit pairs, appended
+    to the plan; then corpus-trees --round R and corpus-layer. Exit status 3 when nothing is contested."""
     from . import corpus
     if corpus.verify(a.out, a.round, a.procs, log=_log, intake_dir=a.intake) == 0:
         raise SystemExit(3)
