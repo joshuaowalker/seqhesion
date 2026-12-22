@@ -225,7 +225,8 @@ re-inference while the stored trees, and so the hierarchy, stay unchanged
   \node[box, below=of coassoc] (coarse) {\textbf{Coarse layer} (per component): units = groups at 0.1;
       stratified sparse shards; levels 0.125--0.3};
   \node[box, below=of coarse] (corpus) {\textbf{Corpus layer} (across components): super-units =
-      groups at 0.3; thin merges verified by further shards; levels 0.4, 0.5, 0.75};
+      groups at 0.3; trees on a common scale; joins that hinge on
+      thin evidence verified by further shards; levels 0.4, 0.5, 0.75};
   \node[box, below=of corpus] (rel) {\textbf{Release}: TSV tables + JSON manifest, dendrograms,
       antenomina carried by lineage matching};
   \node[side, right=6mm of intake] (its2) {\textbf{ITS2-only inputs}: set aside at intake};
@@ -281,8 +282,9 @@ Coarse layer & units at 0.1; 150 units per sparse shard; $\approx$24 expected sh
         8 outgroup sequences; levels 0.125, 0.15, 0.2, 0.25, 0.3 \\
 Corpus layer & super-units at 0.3; 3 representatives per unit, neighbour identity floor 50\%;
         150 units per shard + 20 context units; 2 covers of depth 6; levels 0.4, 0.5, 0.75;
-        merges on $<3$ votes verified by 8 more shards per round, until none remain; unit pairs on
-        $<3$ votes unobserved \\
+        each tree divided by its fitted distance scale; unit pairs on $<3$ votes can raise a join,
+        not make or lower one; verdicts that hinge on such pairs verified by 8 more shards per
+        round, until none remain \\
 Antenomina & mutual best match by Jaccard over shared inputs, $J > 1/2$; on a tie, an unchanged
          tip set wins, then the candidate with fewer inputs outside the comparison \\
 \bottomrule
@@ -509,14 +511,14 @@ consumer derives from these annotations.
 
 \paragraph{Stem nodes.}
 Fixed levels miss a clade that lives wholly between two of them: in the current release a
-245-sequence clade of \emph{Trametes versicolor} exists only between heights 0.021 and 0.026, so the
-levels 0.02 and 0.03 see it as two groups and then as part of a larger one. Every node of the
+298-sequence clade, mostly \emph{Trametes versicolor}, exists only between heights 0.022 and 0.026, so
+the level 0.02 sees it in pieces and 0.03 as part of a larger one. Every node of the
 hierarchy below 0.1 that is a group at no level, but whose stem (its parent's height minus its own)
 is at least 0.001, is therefore reported as well, as a \emph{stem node} with the same cohesion,
 pull and margin, measured at a point inside its life. A longer minimum stem did not make these ids
 more stable: under bootstrap resampling of the shard trees, 75\% of stem-node ids carried over
-against 90\% of level groups', at thresholds from 0.001 to 0.0025. The current release has 17{,}557
-stem nodes beside about 56{,}000 groups; about half of them are clusters of near-identical sequences
+against 90\% of level groups', at thresholds from 0.001 to 0.0025. The current release has 27{,}460
+stem nodes beside about 83{,}000 groups; about half of them are clusters of near-identical sequences
 below the finest level.
 
 \subsection{The coarse layer within a component}\label{sec:coarse}
@@ -556,8 +558,8 @@ clade of it.
 Components are cut apart at the centroid-graph threshold, so nothing in the fine or coarse
 hierarchies relates them. The corpus layer does, with the same machinery one level up.
 \begin{itemize}
-  \item \textbf{Super-units} are each component's groups at 0.3 and its tips in none: about 4,800
-        over the production corpus.
+  \item \textbf{Super-units} are each component's groups at 0.3 and its tips in none: 6,258
+        in the current production corpus.
   \item \textbf{Neighbours.} Each super-unit has up to three representatives (its tips with the most
         inputs). Units are ranked as neighbours by the best vsearch identity between representatives
         (floor 50\%). As everywhere, identity only chooses what is sampled together.
@@ -566,15 +568,27 @@ hierarchies relates them. The corpus layer does, with the same machinery one lev
         many shards, and distant ones, whose ITS is unalignable, never do. A shard holds one random
         member of each of its units. One random member of each of the seed's next 20 units is added
         as rooting context and pruned afterwards.
+  \item \textbf{Common scale.} Levels are absolute, but corpus trees are not all on one distance
+        scale: trimming keeps more or fewer variable columns, and a tree whose trimmed alignment is
+        narrow measures every distance short. Each tree's scale is fitted from the votes themselves.
+        The logarithm of a vote is modelled as an effect of the unit pair plus an effect of the
+        tree, by least squares over all votes, and every vote is divided by its tree's scale. The
+        mean log scale over votes is zero, so levels keep their meaning on average.
   \item \textbf{Layer.} Unit-pair median join levels and observed-pair average linkage, as in the
         coarse layer, cut at 0.4, 0.5 and 0.75. Units nothing connects stay a forest.
-  \item \textbf{Verification.} At corpus distances representative identity barely ranks relatives,
-        so some unit pairs meet in only one or two trees, by chance, and a merge can rest on such a
-        pair. Every merge at or below 0.75 whose cross unit pairs hold fewer than 3 votes in all is
-        therefore verified: up to 4 of its cross unit pairs go into 8 more shards, filled with
-        random corpus units as context that is pruned before votes, so only the target pairs vote.
-        The layer is rebuilt, and rounds repeat until no merge is thin. A unit pair still on fewer
-        than 3 votes then counts as unobserved.
+  \item \textbf{Thin pairs.} At corpus distances representative identity barely ranks relatives, so
+        some unit pairs meet in only one or two trees, by chance. Such a pair should not join two
+        clusters, but what it says against a join should not be lost either. A join's height is
+        therefore the larger of two means over its cross unit pairs: over all of them, a pair on
+        fewer than 3 votes weighing its votes over 3, and over those on 3 votes or more. Without a
+        pair on 3 votes or more there is no join. A thin pair can thus raise a join but never make
+        or lower one.
+  \item \textbf{Verification.} Two groups apart at a level are \emph{contested} there when exactly
+        one of the two means is at or below the level, so that the verdict hinges on thin pairs. For
+        each, at least 4 of its cross unit pairs, those on fewest votes first, go into 8 more shards
+        (more pairs while a shard has room), filled with random corpus units as context that is
+        pruned before votes, so only the target pairs vote. The layer is rebuilt, and rounds repeat
+        until nothing is contested.
   \item \textbf{Weakest link.} Every coarse and corpus group reports the votes behind its own merge
         and the smallest such count in its subtree, so a group resting on a thin join anywhere
         below it is visible.
@@ -749,11 +763,11 @@ Section~\ref{sec:res-rooting} says otherwise, the experiments predate midpoint r
 \begin{table}[t]
 \centering\small
 \caption{Scale of two production builds: 20261018.01f, on which the results below were measured,
-and the current release, 20261218.02f.}
+and the current release, 20261222.01f.}
 \label{tab:scale}
 \begin{tabular}{@{}lrr@{}}
 \toprule
- & 20261018.01f & 20261218.02f \\
+ & 20261018.01f & 20261222.01f \\
 \midrule
 Input sequences & 225,985 & 340,786 \\
 \quad ITS2-only (not built; placed on the hierarchy) & 19,589 & 30,854 \\
@@ -765,13 +779,15 @@ Fine groups (levels 0.005--0.1) & 51,269 & 75,444 \\
 Stem nodes (between levels) & 17,767 & 27,460 \\
 Coarse groups (levels 0.125--0.3) & 3,917 & 5,591 \\
 Super-units for the corpus layer & 4,769 & 6,258 \\
-Corpus groups (levels 0.4--0.75) & 1,603 & 2,098 \\
+Corpus groups (levels 0.4--0.75) & 1,603 & 1,990 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 Table~\ref{tab:scale} gives the scale of release 20261018.01f, on which the results below were
-measured unless another release is named, and of the current release, 20261218.02f. In 20261018.01f the largest component, a
+measured unless another release is named, and of the current release,
+20261222.01f. The latter is release 20261218.02f with its corpus layer rebuilt by the rules of
+Section~\ref{sec:corpus}; everything at 0.3 and below is the same in both. In 20261018.01f the largest component, a
 \emph{Cortinariaceae} component of 8,806 tips, is the test bed for the coarse layer below. In the
 release with pooled covers and pooled pull, negative margins were rare: 0.6\%, 0.2\%, 0.2\% and 0\%
 of groups of 2--5, 6--20, 21--199 and 200+ tips.
@@ -904,9 +920,11 @@ family F1 of 0.97 and agreed with the experimental draws at ARI 0.70--0.88.
 
 Over the whole corpus we built two independent production plans, for release 20261006.01f (4,813
 super-units; 2,677 and 2,658 shards) and again for release 20261218.02f (6,258 super-units; 3,723 and
-3,648 shards, including the verification rounds described below). Both releases use plan A. The cover
+3,648 shards, including the verification rounds described below). The releases use plan A. The cover
 samples neighbourhoods of units, not all pairs: each plan observed about 27\% of all unit pairs in the
-first case and 24\% in the second, where the 13\% with at least 3 votes are used.
+first case and 24\% in the second, 13\% with at least 3 votes. Release 20261222.01f uses the trees of
+20261218.02f and 24 more in each plan. Up to 20261218.02f the trees were not put on a common scale,
+and a unit pair on fewer than 3 votes counted as unobserved.
 
 \begin{center}\small
 \begin{tabular}{@{}lccc@{}}
@@ -922,29 +940,72 @@ Groups of A recurring in B (lineage rule) & 91\% & 88\% & 77\% \\
 ARI between plans A and B & 0.938 & 0.979 & 0.916 \\
 Corpus groups (2+ units), plan A (B) & 1,274 (1,246) & 1,030 (1,047) & 568 (541) \\
 Groups of A recurring in B (lineage rule) & 89\% & 91\% & 79\% \\
+\addlinespace
+\multicolumn{4}{@{}l}{\emph{Release 20261222.01f (the same tips; common scale, thin pairs count)}} \\
+ARI between plans A and B & 0.932 & 0.970 & 0.973 \\
+Corpus groups (2+ units), plan A (B) & 1,206 (1,198) & 1,010 (1,014) & 573 (564) \\
+Groups of A recurring in B (lineage rule) & 93\% & 93\% & 88\% \\
 \bottomrule
 \end{tabular}
 \end{center}
 The plans agree about as well as the lab draws did, with fewer votes per pair, and about as well after
-the corpus grew by half as before. The 0.75 level is the least certain in both releases, and is
-reported as such through each group's margin (median 0.52, 0.50 and 0.45 at the three levels in
-20261218.02f). As a sanity check only, over the 215 families with at least 30 tips in that release the
-mean best-node F1 was 0.93 in plan A and 0.92 in plan B, against 0.69 with components kept apart; over
-556 genera, 0.90 in both against 0.78. There, 2,024 of the 2,098 corpus groups span more than one
-component.
+the corpus grew by half as before. The 0.75 level was the least certain in the first two releases. In
+20261222.01f more groups recur at every level, most of all at 0.75, while the ARI, which large groups
+dominate, falls by up to 0.01 at 0.4 and 0.5 and rises from 0.92 to 0.97 at 0.75. The median margin
+rises from 0.52, 0.50 and 0.45 at the three levels to 0.58, 0.56 and 0.52, in part because thin pairs
+now count in it. As a sanity check only, over the 215 families with at least 30 tips the mean best-node
+F1 is 0.94 in both plans (0.93 and 0.92 in 20261218.02f), against 0.69 with components kept apart;
+over 556 genera it is 0.90 in both, as before, against 0.78. Of the 1,990 corpus groups, 1,911 span
+more than one component.
 
-\paragraph{Verification.}
+\paragraph{Common scale.}
+The fitted scales of plan A's trees run from 0.61 to 1.55 (5th to 95th percentile), so before the
+correction two trees could place the same join on either side of a level. The scale follows the width
+of the trimmed alignment (log--log slope about 1.1, $R^2 = 0.63$), and scales fitted on two disjoint
+halves of the units agree ($r = 0.99$). The correction brings the two plans closer at every distance:
+over the 2.3 million unit pairs with at least 3 votes in both, the median difference between their
+levels falls from 6.0\% to 4.7\% for pairs at 0.3--0.4, from 6.0\% to 3.3\% at 0.6--0.75, and from
+10.5\% to 3.8\% above 1.5. Most of the gain in recurrence comes from this step. The fine and coarse
+layers are not corrected: the coarse trees differ little in scale, and for the fine levels, where the
+shift is smaller, whether a correction makes the groups more right is untested.
+
+\paragraph{Thin pairs and verification.}
 Curators reported a few corpus groups that joined clades of different orders. Each rested on a
 bridge unit pair seen by one or two corpus trees. Deeper covers did not cure this: at depth 24
-(4.6 times the trees) 41\% of such pairs still had two votes or fewer. Over the whole corpus,
-verification rounds (Section~\ref{sec:corpus}) reduced thin merges from 157 to 84, 49, 12, 6, 1
-and 0 over six rounds (124 extra trees), and the layer stayed close to the unverified one (ARI
-0.995, 0.965 and 0.975 at 0.4, 0.5 and 0.75); every reported case came apart. In release
-20261018.01f the rounds went from 96 to 1 thin merge after six rounds, and that one did not clear in
-four more: a two-sequence component whose weak joins move to a new partner each round. With the
-3-vote minimum it joins nothing below 0.95, so no corpus merge at or below 0.75 in that release rests on
-fewer than 3 votes. In release 20261218.02f the rounds cleared every thin merge, in 11 rounds (221 extra
-trees); in its plan B they took 7 (153 trees).
+(4.6 times the trees) 41\% of such pairs still had two votes or fewer. From release 20261017.02f to
+20261218.02f, every merge on fewer than 3 votes was verified by further shards, and a unit pair still
+on fewer than 3 votes then counted as unobserved. All the reported cases came apart. But leaving thin
+pairs out also dropped what they said against a join: in 20261218.02f one weak pair joined
+\emph{Rhodocybe} (Entolomataceae) to \emph{Agaricus} (Agaricaceae) at 0.5, against the evidence of the
+thin pairs beside it. With the rules of Section~\ref{sec:corpus} the two share no group at any level, in
+either plan. Few verdicts hinge on thin pairs: 46 in plan A and 35 in plan B, all settled within two rounds,
+with 24 extra trees per plan.
+
+\paragraph{Joins close to a level.}
+What decides whether a corpus join repeats in the other plan is mostly how far below its level it
+falls (Table~\ref{tab:near}). Of the joins within 2\% of the level, under half repeat; of those more than 20\%
+below it, 99\% do. The number of votes matters less: 79\% of the joins on 3--9 votes repeat, and
+91--93\% of those on more. More trees can narrow such near-ties but not remove them, because a fixed level has to
+cut somewhere. The margin shows them only in part: as a flag for corpus groups that do not repeat it reaches an AUC of
+0.80, against 0.85 for closeness to the level, and of the groups within 5\% of their level only 68\%
+repeat even when their margin is above the median. Readers should therefore also compare a group's height,
+which the release reports, with the level at which it forms.
+
+\begin{table}[t]
+\centering\small
+\caption{Corpus joins at or below 0.75 in release 20261222.01f and its plan B, by how far below the
+level the join falls, and the share that repeat (the main parts of both sides are together at that
+level in the other plan).}
+\label{tab:near}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Below the level by & 0--2\% & 2--5\% & 5--10\% & 10--20\% & $>$ 20\% & all \\
+\midrule
+Joins, both plans & 295 & 450 & 889 & 2,034 & 7,243 & 10,911 \\
+Repeat in the other plan & 46\% & 62\% & 76\% & 88\% & 99\% & 92\% \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Placement of ITS2-only sequences}\label{sec:res-placement}
 
@@ -1054,7 +1115,7 @@ markers or on environmental amplicon data.
 \section{Availability}\label{sec:availability}
 
 \seqhesion{} is open source under the BSD 3-Clause licence. Source code: \url{https://github.com/joshuaowalker/seqhesion}; package \texttt{seqhesion} on PyPI
-(version 0.3.0). This paper is a companion to the repository and is revised there.
+(version 0.3.0; the common scale and the thin-pair rule of Section~\ref{sec:corpus} are newer, and so far only in the repository). This paper is a companion to the repository and is revised there.
 It requires Python $\ge$ 3.10, NumPy, SciPy, ETE~3 and edlib, pyitsx $\ge$ 0.1.1 \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
 trimAl and FastTree.
 
