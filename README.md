@@ -48,7 +48,8 @@ relationships.
    clustering order could put near-identical sequences into different components. A component
    of 150 or more tips is built on its own. A smaller one draws context from its
    nearest sequences anywhere in the corpus, so its trees are not built from a handful of
-   sequences alone; that context is pruned before grouping. A lone tip gets no tree.
+   sequences alone; that context is pruned before grouping. A lone tip gets no tree,
+   nor does a small component whose tips have fewer than three relatives each.
 4. **Covers.** Two independent covers of each component by *shards*: a seed and its 149 nearest
    neighbours, topped up so every shard holds at least 30 sequences below 97% identity to its
    seed (150–180 sequences), plus a shared scaffold of up to 30 of the component's most abundant
@@ -144,7 +145,7 @@ From a FASTA to a release (every command takes `--procs N`):
 
     seqhesion input   sequences.fasta INPUT           # content-hash ids, names.tsv, manifest
     seqhesion intake  INPUT/sequences.fasta INTAKE    # pyitsx: extract, orient, dereplicate
-    seqhesion regions INTAKE REGIONS                  # writes REGIONS/large.txt and small.txt
+    seqhesion regions INTAKE REGIONS                  # writes REGIONS/large.txt and small.txt (and treeless.txt: not built)
 
     # the fine hierarchy of every component (independent: run them in parallel)
     for r in $(cat REGIONS/large.txt REGIONS/small.txt); do

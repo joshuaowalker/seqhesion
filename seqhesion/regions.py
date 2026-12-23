@@ -177,8 +177,10 @@ def make_region(seqs, sizes, out, threads=6, how=None):
 
 def regions(intake_dir, out_dir, min_id=MIN_ID, threads=6, log=print, member_links=True):
     """A region dir under out_dir for every component of 2+ tips, named by its anchor; existing
-    ones are kept. Writes out_dir/large.txt and small.txt (region dirs, largest component first)
-    and returns (large, small)."""
+    ones are kept. Writes out_dir/large.txt and small.txt (the region dirs to build, largest component
+    first) and returns (large, small). Small components with too few relatives for any tree
+    (cover.plan_region gives them no shard) are listed in treeless.txt instead."""
+    from . import cover
     intake_dir, out_dir = Path(intake_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     centroid_graph(intake_dir, threads, member_links)
@@ -197,7 +199,10 @@ def regions(intake_dir, out_dir, min_id=MIN_ID, threads=6, log=print, member_lin
             log(f'  made {rd.name}: {len(ids)} tips')
         large.append(rd)
     small = small_regions(intake_dir, comps, out_dir, threads, log=log)
-    for name, dirs in (('large.txt', large), ('small.txt', small)):
+    treeless = [rd for rd in small if not cover.plan_region(rd, log=lambda m: None)[0]['shards']]
+    small = [rd for rd in small if rd not in treeless]
+    log(f'{len(large)} large and {len(small)} small regions to build; {len(treeless)} with too few relatives for a tree')
+    for name, dirs in (('large.txt', large), ('small.txt', small), ('treeless.txt', treeless)):
         (out_dir / name).write_text(''.join(f'{d}\n' for d in dirs))
     return large, small
 

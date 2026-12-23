@@ -2,7 +2,7 @@
 
   seqhesion input        FASTA INPUT_DIR                 content-hash ids, names.tsv, manifest.json
   seqhesion intake       INPUT_DIR/sequences.fasta INTAKE_DIR
-  seqhesion regions      INTAKE_DIR REGIONS_DIR          writes REGIONS_DIR/large.txt and small.txt
+  seqhesion regions      INTAKE_DIR REGIONS_DIR          writes REGIONS_DIR/large.txt and small.txt (to build), treeless.txt
   seqhesion build        REGION_DIR --out HIERARCHY.json  (= cover + prepare + hierarchy)
   seqhesion cover        REGION_DIR [--reuse OLD_REGIONS_DIR] [--plan-only]
   seqhesion cover-trees-plan REGION_LIST JOBS.json        trees the planned covers still need
@@ -54,8 +54,12 @@ def cmd_cover(a):
     from . import cover
     rd = Path(a.region)
     cd = rd / a.covers
-    cd.mkdir(exist_ok=True)
     man, seqs = cover.plan_region(rd, a.depth, a.size, a.quota, a.quota_id, log=_log)
+    if not man['shards']:                                # no plan on disk: every later step reads one as trees to use
+        (cd / 'manifest.json').unlink(missing_ok=True)
+        raise SystemExit(f'{rd}: too few related sequences for a tree. Leave this component out of the later steps '
+                         '(`seqhesion regions` lists such components in treeless.txt); a release reports its tips as not_built')
+    cd.mkdir(exist_ok=True)
     json.dump(man, open(cd / 'manifest.json', 'w'))
     reuse = [str(Path(r) / rd.name / a.covers / 'trees') for r in a.reuse]
     if getattr(a, 'plan_only', False):
