@@ -1,6 +1,6 @@
 [project]
 name = "seqhesion"
-version = "0.3.0"
+version = "0.4.0"
 description = "A label-blind hierarchy of sequence groups, built from many small overlapping trees"
 readme = "README.md"
 requires-python = ">=3.10"

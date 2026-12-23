@@ -1,4 +1,4 @@
-"""Corpus levels: structure ACROSS components, from a cover over super-units (Josh, 2026-10-05).
+"""Corpus levels: structure ACROSS components, from a cover over super-units (2026-10-05).
 
 Components are cut apart at 86% centroid identity, so nothing relates them. Here:
 

@@ -1,4 +1,4 @@
-"""Coarse levels above the fine hierarchy: a layer over its units, from sparse shards (Josh, 2026-10-05).
+"""Coarse levels above the fine hierarchy: a layer over its units, from sparse shards (2026-10-05).
 
 Local shards (a seed and its nearest neighbours) almost never hold two distant tips, so above
 ~0.1 the fine hierarchy rests on the few near pairs they do hold, and average linkage over those

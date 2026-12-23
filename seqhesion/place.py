@@ -1,4 +1,4 @@
-"""Placing ITS2-only inputs on the hierarchy (Josh, 2026-09-30 / 2026-10-02).
+"""Placing ITS2-only inputs on the hierarchy (2026-09-30 / 2026-10-02).
 
 ITS2-only inputs never shape the hierarchy; they are placed on it afterwards, through the shard
 trees (seqhesion.insert), never by an identity threshold:

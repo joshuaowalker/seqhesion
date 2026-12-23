@@ -6,7 +6,7 @@ cannot tell apart -- join at their own span: `coassoc.joins`, 'identical'); the 
 shards is the pair's join level; average linkage over observed pairs only builds one hierarchy,
 and parts no observed pair connects stay a forest. It is cut at a series of levels.
 
-The shards are POOLED over both covers (Josh, 2026-10-04): every distinct shard tree counts once.
+The shards are POOLED over both covers (2026-10-04): every distinct shard tree counts once.
 The two covers are drawn independently, so dense neighbourhoods often give both the same shard
 (55-61% of cover 1 over the Agaricales build); such a twin (`cover.twins`) is the same sample and
 the same tree, counted once. Until v6 the hierarchy used cover 0 alone and cover 1 'replicated'

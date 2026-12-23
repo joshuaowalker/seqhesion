@@ -12,7 +12,7 @@ Tips: tip_id = the first 16 hex digits of sha256 of the extracted, oriented full
   classify         our completeness rule, not pyitsx's full_ITS span (set in the lab prototype):
                      full   ITS1 >= 50, 5.8S >= 140, ITS2 >= 50, and each flank either found
                             (SSU / LSU anchor) or, if missing, the region beside it >= 150
-                            (about the 5th percentile of anchored ITS1/ITS2; Josh 2026-09-22:
+                            (about the 5th percentile of anchored ITS1/ITS2; 2026-09-22:
                             GenBank submissions are trimmed at the ITS boundaries, so a
                             missing flank there is not truncation). Missing flanks are
                             recorded in classes.tsv `anchors` (SSU+LSU / SSU / LSU / none).

@@ -210,9 +210,9 @@ The columns are documented in `seqhesion/export.py` and listed in every manifest
 
 ## Status
 
-Version 0.3. seqhesion is in production on a corpus of fungal ITS sequences drawn mainly from
-MycoMap, with other sources: about 341,000 input sequences, 220,000 distinct full-ITS tips in
-5,113 components, and about 29,400 ITS2-only sequences placed on them. The method was developed
+Version 0.4. seqhesion is in production on a corpus of fungal ITS sequences drawn mainly from
+MycoMap, with other sources: about 334,000 input sequences, 217,000 distinct full-ITS tips in
+5,084 components, and about 29,200 ITS2-only sequences placed on them. The method was developed
 and validated in a separate research prototype (simulation, reproducibility between independent
 covers, resampling of shards). The draft white paper in
 [`docs/whitepaper`](https://github.com/joshuaowalker/seqhesion/tree/main/docs/whitepaper)

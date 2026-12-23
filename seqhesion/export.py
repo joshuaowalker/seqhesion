@@ -27,7 +27,7 @@ levels. dendrogram/corpus.nwk (+ .merges.tsv) is one tree of every built tip: th
 up to 0.3 and the corpus layer above, every group at every level a clade of it; dendrogram/
 <component>.nwk stops at 0.3 (a forest of its 0.3 groups).
 
-0.6 (2026-10-06, agreed with mm-to-ref, adopted by Josh): STEM NODES. A linkage node at height <=
+0.6 (2026-10-06, agreed with mm-to-ref): STEM NODES. A linkage node at height <=
 0.1 that is a group at no level (it lives between two levels) but whose linkage stem is >= 0.001
 (seqhesion.hierarchy.stem_nodes) is a group too: kind 'node', level_min / level_max empty, cohesion
 / votes / pull / margin / held measured at measured_at (a 0.0005 grid point inside its life), every
@@ -507,7 +507,7 @@ def write_tree_data(out, comp, region_dir, h, tips, covers='covers'):
 
 def next_name(releases_dir, kind, now=None):
     """The next release name: YYYYMMDD.NN plus 'f' (full build) or 'i' (increment), UTC date, NN the
-    release's number that day (Josh, 2026-10-02; provenance lives in the manifest, not the name)."""
+    release's number that day (2026-10-02; provenance lives in the manifest, not the name)."""
     assert kind in ('f', 'i')
     now = now or datetime.datetime.now(datetime.timezone.utc)
     day = now.strftime('%Y%m%d')
