@@ -8,7 +8,8 @@ Input: a FASTA whose ids are content hashes (the contract with mm-to-ref, 2026-0
 Tips: tip_id = the first 16 hex digits of sha256 of the extracted, oriented full-ITS
   sequence, so a tip's id is its content (collisions are checked, never assumed away).
 
-  pyitsx delimit   region coordinates, strand, chimera flag (our own step, run on raw input)
+  pyitsx delimit   region coordinates, strand, chimera flag (our own step, run on raw input), with the
+                   profiles that ship with pyitsx (its.py; pyitsx.json says which version cut this intake)
   classify         our completeness rule, not pyitsx's full_ITS span (set in the lab prototype):
                      full   ITS1 >= 50, 5.8S >= 140, ITS2 >= 50, and each flank either found
                             (SSU / LSU anchor) or, if missing, the region beside it >= 150
@@ -39,15 +40,10 @@ import hashlib
 import json
 import os
 import re
-import subprocess
-import sys
 from collections import Counter, defaultdict
 
-import pyitsx
+from . import chimera, its
 
-from . import chimera
-
-PYITSX = os.path.join(os.path.dirname(sys.executable), 'pyitsx')
 RULE = {'ITS1': 50, '5.8S': 140, 'ITS2': 50}
 UNANCHORED_MIN = 150                        # ITS1 (no SSU) or ITS2 (no LSU) must be at least this long
 IUPAC = set('ACGTRYSWKMBDHVN')
@@ -131,6 +127,9 @@ def read_fasta(path):
 
 def run(inputs, outdir, cpus=6, log=print):
     os.makedirs(outdir, exist_ok=True)
+    delim = os.path.join(outdir, 'delimit.tsv')
+    if os.path.exists(delim) or its.made_with(outdir):        # resumed: only with what cut it so far
+        its.check(outdir)
     rows_in = checked_input(inputs)
     log(f'{len(rows_in)} input sequences; every id is its content hash')
     readable = os.path.join(outdir, 'readable.fasta')
@@ -141,10 +140,9 @@ def run(inputs, outdir, cpus=6, log=print):
                 unreadable.append(name)
             else:
                 fh.write(f'>{name}\n{seq}\n')
-    delim = os.path.join(outdir, 'delimit.tsv')
+    its.stamp(outdir)
     if not os.path.exists(delim):
-        subprocess.run([PYITSX, 'delimit', '-i', readable, '-o', delim + '.tmp', '--cpus', str(cpus)], check=True)
-        os.replace(delim + '.tmp', delim)
+        its.run('delimit', readable, delim, cpus=cpus)
     rows = list(csv.DictReader(open(delim), delimiter='\t'))
     cls = {r['seq_id']: classify(r) for r in rows}
     rows += [{'seq_id': n, 'strand': '', 'chimeric': '', **{k: '' for k in ('SSU', 'ITS1', '5.8S', 'ITS2', 'LSU')}} for n in unreadable]
@@ -162,8 +160,7 @@ def run(inputs, outdir, cpus=6, log=print):
                 fh.write(f'>{name}\n{seq}\n')
     ext = os.path.join(outdir, 'full.extract.fasta')
     if not os.path.exists(ext):
-        subprocess.run([PYITSX, 'extract', '-i', full_in, '-o', ext + '.tmp', '--cpus', str(cpus), '--region', 'full_ITS'], check=True)
-        os.replace(ext + '.tmp', ext)
+        its.run('extract', full_in, ext, '--region', 'full_ITS', cpus=cpus)
 
     groups = defaultdict(list)
     extracted = set()
@@ -225,7 +222,7 @@ def run(inputs, outdir, cpus=6, log=print):
             why = evidence.get(n, {})
             fh.write('\t'.join([n, found_by[n], str(len(raw[n])), str(n_cores[n]), *(str(why.get(k, '')) for k in EVIDENCE)]) + '\n')
     summary = {'input': len(rows), 'classes': dict(counts), 'chimeric_by_check': dict(checks),
-               'two_s58_cores_not_flagged_by_pyitsx': missed, 'pyitsx': pyitsx.__version__, 'extracted': sum(len(v) for v in groups.values()),
+               'two_s58_cores_not_flagged_by_pyitsx': missed, **its.current(), 'extracted': sum(len(v) for v in groups.values()),
                'unique': len(groups), 'singletons': sum(len(v) == 1 for v in groups.values()),
                'largest_identical_group': max((len(v) for v in groups.values()), default=0)}
     json.dump(summary, open(os.path.join(outdir, 'summary.json'), 'w'), indent=1)

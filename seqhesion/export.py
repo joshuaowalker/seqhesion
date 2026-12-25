@@ -124,7 +124,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import lineage, place
+from . import its, lineage, place
 from .fasta import read_fasta, write_fasta
 
 SCHEMA = 'seqhesion-release/0.8'
@@ -730,6 +730,7 @@ def write_release(out, input_dir, intake_dir, components, all_components, thread
         'created': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'seqhesion_commit': seqhesion_commit(),
         'input': {'dir': str(input_dir), 'schema': inp.get('schema'), 'fingerprint_sha256': inp.get('fingerprint_sha256')},
+        'intake': its.made_with(intake_dir),    # what cut the tips: ids of tips cut otherwise do not compare
         'method': meta.get('method'), 'join': meta.get('join'), 'levels': meta['levels'], 'settings': settings or {},
         'units': {'level, spread, distance': 'tree distance, substitutions per site (median over shard trees)',
                   'stem': 'expected changes (branch length x trimmed alignment columns), median over shards',

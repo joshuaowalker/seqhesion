@@ -136,6 +136,7 @@ def test_intake_drops_chimeras_and_says_what_found_them(tmp_path):
         for k, s in raw.items():
             if k != 'pyitsx':
                 f.write(f'>{ids[k]}|full_ITS\n{mutate(a, 4) if k == "clean_extract" else s}\n')
+    intake.its.stamp(out)
     log = []
     summary = intake.run(tmp_path / 'in.fasta', out, cpus=2, log=log.append)
     rows = {r['seq_id']: r for r in csv.DictReader(open(out / 'classes.tsv'), delimiter='\t')}

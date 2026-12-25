@@ -17,23 +17,20 @@ import collections
 import json
 import os
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
+from . import its
 from .fasta import read_fasta, write_fasta
-
-PYITSX = os.path.join(os.path.dirname(sys.executable), 'pyitsx')
 
 
 def extract_its2(seqs, cpus=8):
     """{id: ITS2} for those of `seqs` ({id: sequence}) in which pyitsx finds an ITS2."""
     with tempfile.TemporaryDirectory() as d:
         write_fasta(f'{d}/in.fasta', seqs)
-        subprocess.run([PYITSX, 'extract', '-i', f'{d}/in.fasta', '-o', f'{d}/out.fasta', '--region', 'ITS2', '--cpus', str(cpus)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        its.run('extract', f'{d}/in.fasta', f'{d}/out.fasta', '--region', 'ITS2', cpus=cpus, quiet=True)
         return {k.split('|')[0]: v.upper() for k, v in read_fasta(f'{d}/out.fasta').items() if v}
 
 
@@ -71,13 +68,15 @@ PLACE_COLUMNS = ['input_id', 'status', 'component', 'group_id', 'level', 'join',
 
 def cached_its2(seqs, path, cpus=8):
     """extract_its2 with its result kept at `path` (a FASTA) beside the intake; reused only if it
-    covers exactly the requested ids (ids are content hashes, so same id = same sequence)."""
+    covers exactly the requested ids (ids are content hashes, so same id = same sequence). A new cut
+    must be made as the intake's own were (its.check)."""
     path = Path(path)
     if path.exists():
         have = read_fasta(path)
         done = set(read_fasta(f'{path}.ids')) if Path(f'{path}.ids').exists() else set()
         if done == set(seqs):
             return have
+    its.check(path.parent)
     got = extract_its2(seqs, cpus)
     write_fasta(f'{path}.tmp', got, sorted(got))
     write_fasta(f'{path}.ids.tmp', {i: 'N' for i in seqs}, sorted(seqs))

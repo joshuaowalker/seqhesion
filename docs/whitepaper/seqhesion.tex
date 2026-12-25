@@ -299,7 +299,8 @@ depend on orientation. \seqhesion{} recomputes every id and refuses the whole in
 or duplicate. Anything after the id on a FASTA header is ignored.
 
 The ITS subregions are delimited and the sequence oriented with pyitsx \citep{walker2026pyitsx}, an
-HMM-based ITS extractor in the manner of ITSx \citep{bengtsson2013itsx}. A sequence counts as \emph{full ITS} when ITS1,
+HMM-based ITS extractor in the manner of ITSx \citep{bengtsson2013itsx}. \seqhesion{} uses the profiles
+that ship with pyitsx; every release up to 20261223.01f was built with ITSx's own profiles. A sequence counts as \emph{full ITS} when ITS1,
 5.8S and ITS2 are all long enough (Table~\ref{tab:params}) and each flanking ribosomal anchor is
 either present or, when missing, the spacer beside it is long enough that it was probably trimmed
 at the boundary rather than truncated. Sequences with an LSU anchor and a usable ITS2 but an
@@ -1150,7 +1151,7 @@ markers or on environmental amplicon data.
 
 \seqhesion{} is open source under the BSD 3-Clause licence. Source code: \url{https://github.com/joshuaowalker/seqhesion}; package \texttt{seqhesion} on PyPI
 (version 0.4.0). This paper is a companion to the repository and is revised there.
-It requires Python $\ge$ 3.10, NumPy, SciPy, ETE~3 and edlib, pyitsx $\ge$ 0.1.1 \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
+It requires Python $\ge$ 3.10, NumPy, SciPy, ETE~3 and edlib, pyitsx $\ge$ 0.2.0 \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
 trimAl and FastTree.
 
 \section*{Acknowledgements}

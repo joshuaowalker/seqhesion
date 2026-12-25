@@ -38,11 +38,13 @@ relationships.
    cleaned sequence and of its reverse complement. `seqhesion input` prepares any FASTA this way;
    exact copies in either orientation become one input.
 2. **Intake.** [pyitsx](https://pypi.org/project/pyitsx/) finds the ITS regions and orients each
-   sequence. Sequences with a complete ITS1–5.8S–ITS2 become *tips*, exactly dereplicated (a
-   tip's id is a hash of its extracted sequence). ITS2-only, chimeric and other sequences are
-   counted by class and not built. One chimera can chain unrelated clades, so two checks back up
-   pyitsx's flag: a second copy of the 5.8S core, and ITS1 and ITS2 sides whose close relatives
-   are different sequences. `chimeras.tsv` lists every chimeric input and what found it.
+   sequence, with the profiles that ship with it. Sequences with a complete ITS1–5.8S–ITS2 become
+   *tips*, exactly dereplicated (a tip's id is a hash of its extracted sequence, so tip ids can
+   change when pyitsx or its profiles do; group ids are matched through the inputs). ITS2-only,
+   chimeric and other sequences are counted by class and not built. One chimera can chain unrelated
+   clades, so two checks back up pyitsx's flag: a second copy of the 5.8S core, and ITS1 and ITS2
+   sides whose close relatives are different sequences. `chimeras.tsv` lists every chimeric input
+   and what found it.
 3. **Regions.** Connected components of the graph of 90% centroids, linked at 86% identity, and
    also linked when one sequence matches both at 90% or more. Without these member links, the
    clustering order could put near-identical sequences into different components. A component
@@ -132,6 +134,10 @@ External tools, found on `PATH`: [vsearch](https://github.com/torognes/vsearch),
 [FastTree](http://www.microbesonline.org/fasttree/). To use a particular build, name it in
 `SEQHESION_MAFFT`, `SEQHESION_TRIMAL` or `SEQHESION_FASTTREE`. The shard-tree cache is keyed
 by each tool's version, so a different version builds new trees rather than reusing old ones.
+ITSx is not needed.
+
+An intake records the pyitsx version and profiles that cut it (`pyitsx.json`), and later steps
+refuse to add cuts made by another. After upgrading pyitsx, start from a new intake folder.
 
 Alignment is nearly all of the compute. An optimised MAFFT 7.526 whose output is byte-identical to
 stock, about 5x faster on Apple silicon and on AVX-512 x86, is at
