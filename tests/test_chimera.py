@@ -94,6 +94,15 @@ def test_a_chimera_read_again_does_not_clear_itself():
     assert judge(a, near(a, 1) + near(joined, 9), near(a, 9)) is None        # a parent is not its chimeras' chimera
 
 
+def test_verdict_line():
+    """Parents may be up to CROSS_ID alike: other genera reach 0.80-0.85 (Hypsizygus and Pleurotus, 0.803)."""
+    a = its()
+    for alike, chimeric in ((0.82, True), (0.88, False)):
+        b = mutate(a, round((1 - alike) * len(a)))
+        joined = chimera.sides(a)[0] + chimera.sides(b)[1]
+        assert bool(judge(joined, [a], [b])) == chimeric, alike
+
+
 def test_verdict_passes_length_variants():
     """A long insertion in one relative is not a second parent (Leccinum, Armillaria)."""
     a = its()
@@ -114,6 +123,18 @@ def test_two_parent_finds_only_the_chimera(tmp_path):
     assert found['chim']['its1_parent'][0] == 'a' and found['chim']['its2_parent'][0] == 'b'
     assert list(tmp_path.iterdir()) == []                                        # nothing left behind
     assert chimera.two_parent({'x': dna(400)}, 1) == {}
+
+
+@needs_vsearch
+def test_a_chimera_does_not_speak_against_its_parent(tmp_path):
+    """A lone sequence whose only relatives are its own two chimeras (Samsoniella, 2026-12-25)."""
+    a, lone = its(), its()
+    tips = {f'a{i}': mutate(a, 3) for i in range(6)} | {'lone': lone}
+    tips['chim1'] = chimera.sides(a)[0] + chimera.sides(lone)[1]
+    tips['chim2'] = chimera.sides(lone)[0] + chimera.sides(a)[1]
+    assert 'lone' not in chimera.two_parent(tips, threads=2, tmpdir=tmp_path)
+    tips['lone2'] = mutate(lone, 2)                                              # a second read of it settles all three
+    assert set(chimera.two_parent(tips, threads=2, tmpdir=tmp_path)) == {'chim1', 'chim2'}
 
 
 @needs_vsearch

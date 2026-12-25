@@ -15,8 +15,15 @@ The second is deliberately narrow. Identity here asks whether one read is one mo
 tips. Chimeras between relatives pass. A relative that fits both sides may be the same chimera read again,
 so it does not clear a tip by itself (until 2026-12-21 it did, and 13 of the 16 chimeras a corpus scan
 found in release 20261222.01f had cleared each other); it speaks for the tip, against the relatives
-that fit one side only, and a tip passes when those are not the majority on both sides. Sides are compared with the relatives' whole sequences by infix alignment: comparing
-the relatives with each other instead flagged real length variation (Leccinum, Armillaria).
+that fit one side only, and a tip passes when those are not the majority on both sides. Nor may a chimera
+speak against its own parent: tips are judged twice, the second time without the relatives flagged the first
+time (a Samsoniella whose only relatives were its two chimeras). Sides are compared with the relatives' whole
+sequences by infix alignment: comparing the relatives with each other instead flagged real length variation
+(Leccinum, Armillaria).
+
+CROSS_ID was 0.80 until 2026-12-25, which let chimeras of clearly different fungi pass (Hypsizygus and
+Pleurotus, 0.803). On 218,405 real tips 0.85 with two passes flags 48 more, 44 of them with parents named as
+different species or genera, and drops none; above 0.85 Leccinum's length variants start to be flagged.
 """
 import subprocess
 import tempfile
@@ -27,7 +34,7 @@ CORE_MISMATCHES = 4
 CORE_APART = 50                            # two matches closer than this are one copy
 SIDE_ID = 0.97
 SIDE_COV = 0.9
-CROSS_ID = 0.80
+CROSS_ID = 0.85
 SIDE_MIN = (80, 200)                       # bases before the core and from its start, for sides worth searching
 RELATIVES = 64                             # close relatives looked up per side: enough to outnumber a repeated chimera
 COMP = str.maketrans('ACGTRYSWKMBDHVN', 'TGCAYRSWMKVHDBN')
@@ -120,7 +127,8 @@ def _relatives(queries, db, tmp, threads):
 
 
 def two_parent(tips, threads=6, tmpdir=None):
-    """{tip: evidence} for every tip of {tip: extracted sequence} whose two sides have different parents."""
+    """{tip: evidence} for every tip of {tip: extracted sequence} whose two sides have different parents. Two
+    passes: relatives flagged in the first are no evidence in the second, which decides."""
     pairs = {t: p for t, p in ((t, sides(s)) for t, s in tips.items()) if p}
     if not pairs:
         return {}
@@ -130,5 +138,10 @@ def two_parent(tips, threads=6, tmpdir=None):
             for t, s in tips.items():
                 f.write(f'>{t}\n{s}\n')
         rel1, rel2 = (_relatives({t: p[k] for t, p in pairs.items()}, d / 'tips.fasta', d, threads) for k in (0, 1))
-    found = ((t, verdict(p, rel1.get(t), rel2.get(t), tips)) for t, p in pairs.items())
-    return {t: v for t, v in found if v}
+
+    def judged(some, out=()):
+        r1, r2 = ({t: [x for x in rel.get(t, ()) if x[1] not in out] for t in some} for rel in (rel1, rel2))
+        found = ((t, verdict(pairs[t], r1[t], r2[t], tips)) for t in some)
+        return {t: v for t, v in found if v}
+    first = judged(pairs)
+    return judged(first, first)

@@ -265,7 +265,7 @@ Step & Setting \\
 Intake & full ITS: ITS1 $\ge$ 50, 5.8S $\ge$ 140, ITS2 $\ge$ 50 bp; an unanchored flanking spacer
          $\ge$ 150 bp; extracted full ITS $\le$ 3{,}000 bp; chimeric: flagged by pyitsx, or two copies
          of the 5.8S core (27 bp, $\le$ 4 mismatches, $>$ 50 bp apart), or ITS1 and ITS2 sides whose
-         close relatives ($\ge$ 97\% over 90\% of the side) do not resemble the other side ($<$ 80\%) \\
+         close relatives ($\ge$ 97\% over 90\% of the side) do not resemble the other side ($<$ 85\%) \\
 Components & vsearch 90\% centroids, linked at 86\% centroid identity (production setting) and
          through any tip matching both at $\ge$ 90\% \\
 Neighbourhoods & vsearch global search, identity floor 80\% (60\% for small components, corpus-wide) \\
@@ -319,12 +319,15 @@ checks of \seqhesion{}'s own on the extracted ITS, before clustering. A tip is d
 if it holds two copies of the conserved 5.8S core (27 bp, at most 4 mismatches, more than 50 bp
 apart), or if its ITS1 side and its ITS2 side each have close relatives among the tips ($\ge$ 97\%
 identity over 90\% of the side) and, for either side, most of those relatives do not resemble the
-other side ($<$ 80\%). The second check is deliberately narrow: identity here only asks whether a read is one
-molecule, and never groups tips. In release 20261218.02f the three checks dropped 1,881 of 340,786
+other side ($<$ 85\%). Tips are judged twice, the second time without the relatives flagged the first time,
+so that a chimera does not speak against its own parent. The second check is deliberately narrow: identity
+here only asks whether a read is one molecule, and never groups tips. In release 20261218.02f the three checks dropped 1,881 of 340,786
 inputs. Up to release 20261222.01f a single relative that fitted both sides cleared a read, so a chimera
 read more than once cleared itself. Asking for a majority finds 27 more chimeric tips among the same
 224,795, all with parents in different families or orders, and applies from release 20261223.01f on, whose
-three checks dropped 1,449 of 334,395 inputs.
+three checks dropped 1,449 of 334,395 inputs. Up to that release the line was 80\%, and there was one pass.
+At 85\% with two passes the check finds 48 more tips among 218,405, 44 of them with parents named as different
+species or genera; above 85\% it starts to flag real length variation (\emph{Leccinum}).
 In a lab check against curators' per-specimen labels, fine groups whose second order held
 at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
 
