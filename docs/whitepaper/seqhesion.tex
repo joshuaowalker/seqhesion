@@ -329,6 +329,9 @@ three checks dropped 1,449 of 334,395 inputs. Up to that release the line was 80
 At 85\% with two passes the check finds 48 more tips among 218,405, 44 of them with parents named as different
 species or genera; above 85\% it starts to flag real length variation (\emph{Leccinum}). Release 20261226.01f
 is the first with this rule; its three checks dropped 1,530 of the same 334,395 inputs.
+Two of those inputs, one \emph{Lactarius} sequence, were dropped wrongly: their closest relative, the type
+sequence of the species, ends 80 bases early, and the missing bases counted against it. Since then a relative
+that is cut short is also compared over the length it has, which clears that sequence and no other.
 In a lab check against curators' per-specimen labels, fine groups whose second order held
 at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
 

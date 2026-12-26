@@ -111,6 +111,17 @@ def test_verdict_passes_length_variants():
     assert judge(longer, [mutate(longer, 4)], [a]) is None
 
 
+def test_verdict_passes_a_relative_that_is_cut_short():
+    """The missing end of a relative is not a second parent (Lactarius trichodermoides and its type, 2026-12-26)."""
+    a, b = its(), its()
+    cut = a[:-len(chimera.sides(a)[1]) // 4]
+    assert chimera.resemblance(chimera.sides(a)[1], cut) < chimera.CROSS_ID      # by the read's whole side it looks foreign
+    far = mutate(chimera.sides(a)[0], 60) + chimera.sides(a)[1]
+    assert judge(a, [cut], [far]) is None
+    chim = chimera.sides(a)[0] + chimera.sides(b)[1]
+    assert judge(chim, [cut], [b])                                               # cut short, and still another sequence
+
+
 @needs_vsearch
 def test_two_parent_finds_only_the_chimera(tmp_path):
     a, b = its(), its()

@@ -19,7 +19,8 @@ that fit one side only, and a tip passes when those are not the majority on both
 speak against its own parent: tips are judged twice, the second time without the relatives flagged the first
 time (a Samsoniella whose only relatives were its two chimeras). Sides are compared with the relatives' whole
 sequences by infix alignment: comparing the relatives with each other instead flagged real length variation
-(Leccinum, Armillaria).
+(Leccinum, Armillaria). A relative that is cut short is also compared over the length it has: the bases it
+lacks are no sign of another parent (a Lactarius was dropped because its own type sequence ends 80 bases early).
 
 CROSS_ID was 0.80 until 2026-12-25, which let chimeras of clearly different fungi pass (Hypsizygus and
 Pleurotus, 0.803). On 218,405 real tips 0.85 with two passes flags 48 more, 44 of them with parents named as
@@ -82,6 +83,14 @@ def resemblance(side, seq):
     return 1 - edlib.align(side, seq, mode='HW', task='distance')['editDistance'] / len(side)
 
 
+def _likeness(side, k, seq):
+    """Resemblance of a read's side k (0: ITS1, 1: ITS2) to a relative's whole sequence `seq`; if the relative's own
+    side k is the shorter one, also over its length, and the better of the two counts."""
+    r = resemblance(side, seq)
+    own = sides(seq) if r < CROSS_ID else None
+    return max(r, resemblance(own[k], side)) if own and len(own[k]) < len(side) else r
+
+
 def verdict(pair, rel1, rel2, seqs):
     """None, or the evidence that the sides come from different sequences. rel1, rel2: each side's close
     relatives, [(identity, tip)], best first. The parents named are each side's closest relatives that do
@@ -90,7 +99,7 @@ def verdict(pair, rel1, rel2, seqs):
         return None
     both = {t for _, t in rel1} & {t for _, t in rel2}         # close to both sides: no need to align
     found = []
-    for other, rel in ((pair[1], rel1), (pair[0], rel2)):
+    for k, rel in ((1, rel1), (0, rel2)):                      # k: the side these relatives were not found by
         fit = sum(t in both for _, t in rel)
         parents = []
         for ident, t in rel:
@@ -98,7 +107,7 @@ def verdict(pair, rel1, rel2, seqs):
                 return None
             if t in both:
                 continue
-            r = resemblance(other, seqs[t])
+            r = _likeness(pair[k], k, seqs[t])
             if r >= CROSS_ID:
                 fit += 1
             else:
