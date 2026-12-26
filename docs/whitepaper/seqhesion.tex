@@ -29,7 +29,7 @@
 from many small overlapping trees\\[0.5ex]
 \large Draft}
 \author{Josh Walker\\ \small Independent Researcher \and Claude Code\\ \small (Claude Opus 5.5, Anthropic)}
-\date{Draft of 23 December 2026}
+\date{Draft of 25 December 2026}
 
 \begin{document}
 \maketitle
@@ -49,8 +49,8 @@ resampled (AUC 0.92). Coarser structure comes from separate layers of stratified
 first within each connected component and then across components. Group identities
 (\emph{antenomina}) persist across releases by a mutual-best-match rule, and partial ITS2-only
 sequences are placed onto the stored shard alignments without changing the hierarchy. On a corpus
-of 334,395 input sequences, drawn mainly from MycoMap with other sources (216,746 distinct full-ITS sequences in 5,084 components),
-\seqhesion{} produced 73,786 fine-level groups with per-group confidence. It is an evidence layer
+of 334,395 input sequences, drawn mainly from MycoMap with other sources (214,791 distinct full-ITS sequences in 5,109 components),
+\seqhesion{} produced 73,571 fine-level groups with per-group confidence. It is an evidence layer
 and a navigation aid for curators, not a phylogeny. This paper describes the method, the choices
 behind it and their limits, and the in-house experiments that support them.
 \end{abstract}
@@ -327,7 +327,8 @@ read more than once cleared itself. Asking for a majority finds 27 more chimeric
 224,795, all with parents in different families or orders, and applies from release 20261223.01f on, whose
 three checks dropped 1,449 of 334,395 inputs. Up to that release the line was 80\%, and there was one pass.
 At 85\% with two passes the check finds 48 more tips among 218,405, 44 of them with parents named as different
-species or genera; above 85\% it starts to flag real length variation (\emph{Leccinum}).
+species or genera; above 85\% it starts to flag real length variation (\emph{Leccinum}). Release 20261226.01f
+is the first with this rule; its three checks dropped 1,530 of the same 334,395 inputs.
 In a lab check against curators' per-specimen labels, fine groups whose second order held
 at least 10\% of the named tips fell from 27 to 2 (labels play no part in the build).
 
@@ -338,7 +339,7 @@ and asks whether its near neighbours fall into separate crowds. Each suspect is 
 that holds both crowds but not the suspect: shards that keep it in are pulled together by it again. In
 release 20261201.01f the check names 23 of 220,211 tips, 20 of them among the 89 joined reads, and leaving
 those 23 out undoes 54 of the 56 wrong merges we had identified; the other three are ordinary sequences just
-over the cutoff. It names none in releases 20261222.01f and 20261223.01f. The settings were chosen on the first of these
+over the cutoff. It names none in releases 20261222.01f, 20261223.01f and 20261226.01f. The settings were chosen on the first of these
 releases, so its figures are not an independent validation. The check reports; it removes nothing.
 
 Full-ITS extracts are exactly dereplicated. Each distinct extract is a \emph{tip}, with an
@@ -781,30 +782,30 @@ Section~\ref{sec:res-rooting} says otherwise, the experiments predate midpoint r
 \begin{table}[t]
 \centering\small
 \caption{Scale of two production builds: 20261018.01f, on which the results below were measured,
-and the current release, 20261223.01f.}
+and the current release, 20261226.01f.}
 \label{tab:scale}
 \begin{tabular}{@{}lrr@{}}
 \toprule
- & 20261018.01f & 20261223.01f \\
+ & 20261018.01f & 20261226.01f \\
 \midrule
 Input sequences & 225,985 & 334,395 \\
-\quad ITS2-only (not built; placed on the hierarchy) & 19,589 & 30,575 \\
-\quad\quad placed & 18,580 & 29,241 \\
-\quad chimeric (dropped) & 253 & 1,449 \\
-Distinct full-ITS tips & 146,946 & 216,746 \\
-Components built & 4,174 & 5,084 \\
-Fine groups (levels 0.005--0.1) & 51,269 & 73,786 \\
-Stem nodes (between levels) & 17,767 & 26,448 \\
-Coarse groups (levels 0.125--0.3) & 3,917 & 5,262 \\
-Super-units for the corpus layer & 4,769 & 6,002 \\
-Corpus groups (levels 0.4--0.75) & 1,603 & 1,926 \\
+\quad ITS2-only (not built; placed on the hierarchy) & 19,589 & 30,303 \\
+\quad\quad placed & 18,580 & 29,228 \\
+\quad chimeric (dropped) & 253 & 1,530 \\
+Distinct full-ITS tips & 146,946 & 214,791 \\
+Components built & 4,174 & 5,109 \\
+Fine groups (levels 0.005--0.1) & 51,269 & 73,571 \\
+Stem nodes (between levels) & 17,767 & 26,277 \\
+Coarse groups (levels 0.125--0.3) & 3,917 & 5,253 \\
+Super-units for the corpus layer & 4,769 & 5,994 \\
+Corpus groups (levels 0.4--0.75) & 1,603 & 1,897 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 Table~\ref{tab:scale} gives the scale of release 20261018.01f, on which the results below were
 measured unless another release is named, and of the current release,
-20261223.01f. The newest corpus-layer results are from the release before it, 20261222.01f (220,476 tips in 5,113
+20261226.01f. The newest corpus-layer results are from an earlier release, 20261222.01f (220,476 tips in 5,113
 components). That is release 20261218.02f with its corpus layer rebuilt by the rules of
 Section~\ref{sec:corpus}; everything at 0.3 and below is the same in both. In 20261018.01f the largest component, a
 \emph{Cortinariaceae} component of 8,806 tips, is the test bed for the coarse layer below. In the
@@ -1153,7 +1154,7 @@ markers or on environmental amplicon data.
 \section{Availability}\label{sec:availability}
 
 \seqhesion{} is open source under the BSD 3-Clause licence. Source code: \url{https://github.com/joshuaowalker/seqhesion}; package \texttt{seqhesion} on PyPI
-(version 0.4.0). This paper is a companion to the repository and is revised there.
+(version 0.5.0). This paper is a companion to the repository and is revised there.
 It requires Python $\ge$ 3.10, NumPy, SciPy, ETE~3 and edlib, pyitsx $\ge$ 0.2.0 \citep{walker2026pyitsx}, an HMM-based ITS extractor, and the external tools vsearch, MAFFT,
 trimAl and FastTree.
 
